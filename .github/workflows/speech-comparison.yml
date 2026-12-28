@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [parakeet, canary, whisper-onnx, whisper-cpp, whisper-ct2, whisper-large]
+        model: [parakeet, canary, whisper-ct2, whisper-cpp]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

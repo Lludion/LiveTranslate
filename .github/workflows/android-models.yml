@@ -5,7 +5,7 @@ name: Android models
 on:
   workflow_dispatch:
   push:
-    paths: ["android/models/**", ".github/workflows/android-models.yml"]
+    paths: ["android/models/**", "!android/models/compare.py", ".github/workflows/android-models.yml"]
 env:
   MODELS_TAG: models-v1
 jobs:

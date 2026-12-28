@@ -2,8 +2,8 @@
 
     python compare.py <parakeet|canary|whisper-onnx|whisper-cpp|whisper-ct2|whisper-large> <folder for models>
 
-Three sets per language: read sentences (FLEURS), the same with room echo and background noise at
-low volume, like a phone on a table, and spontaneous speech (VoxPopuli, European Parliament).
+Recordings are from FLEURS: short phrases cut out of read sentences, the same with room echo and
+background noise at low volume (like a phone on a table), and whole noisy sentences.
 Every model that accepts a language is given the right one.
 """
 import csv
@@ -76,20 +76,39 @@ def noisy(pairs):
     return out
 
 
-sets = {}
-for lang, fleurs in (("fr", "fr_fr"), ("hu", "hu_hu")):
-    base = HF + f"google/fleurs/resolve/main/data/{fleurs}/"
-    read = stream(base + "audio/test.tar.gz", {r[1]: r[2] for r in table(base + "test.tsv")}, 15)
-    sets[lang, "read"] = read
-    sets[lang, "read, noisy"] = noisy(read)
-    try:
-        base = HF + f"facebook/voxpopuli/resolve/main/data/{lang}/"
-        rows = table(base + "asr_test.tsv")
-        head = next(rows)
-        i, t = head.index("id" if "id" in head else "audio_id"), head.index("normalized_text")
-        sets[lang, "spontaneous"] = stream(base + "test/test_part_0.tar.gz", {r[i]: r[t] for r in rows if r[t]}, 20)
-    except Exception as e:
-        print("VoxPopuli not available:", lang, repr(e), file=sys.stderr)
+def phrases(pairs, lang, model):
+    """Cuts sentences into phrases of 3 to 6 words at their longest pauses, as in a conversation."""
+    out = []
+    for audio, text in pairs:
+        ref = words(text)
+        found = [w for s in model.transcribe(audio, language=lang, word_timestamps=True)[0] for w in s.words]
+        if len(found) != len(ref):  # the words cannot be matched with the reference text
+            continue
+        i = 0
+        while len(ref) - i >= 3:
+            ends = range(i + 3, min(i + 6, len(ref)) + 1)
+            end = max(ends, key=lambda e: 9 if e == len(ref) else found[e].start - found[e - 1].end)
+            a, b = int(found[i].start * 16000) - 1600, int(found[end - 1].end * 16000) + 1600
+            out.append((np.concatenate([audio[max(0, a):b], np.zeros(8000, np.float32)]), " ".join(ref[i:end])))
+            i = end
+    return out[:45]
+
+
+def load_sets():
+    from faster_whisper import WhisperModel
+    cutter = WhisperModel("large-v3-turbo", compute_type="int8", cpu_threads=4)
+    sets = {}
+    for lang, fleurs in (("fr", "fr_fr"), ("hu", "hu_hu")):
+        base = HF + f"google/fleurs/resolve/main/data/{fleurs}/"
+        read = stream(base + "audio/test.tar.gz", {r[1]: r[2] for r in table(base + "test.tsv")}, 30)
+        short = phrases(read, lang, cutter)
+        sets[lang, "phrases"] = short
+        sets[lang, "phrases, noisy"] = noisy(short)
+        sets[lang, "sentences, noisy"] = noisy(read[:12])
+    return sets
+
+
+sets = load_sets()
 
 
 def fetch(asset, path):
@@ -148,14 +167,17 @@ else:
 
 run(next(iter(sets.values()))[0][0], "fr")  # warm-up
 for (lang, kind), pairs in sets.items():
-    errors = total = 0
+    errors = total = bad = 0
     work = speech = 0.0
     for audio, text in pairs:
         t0 = time.perf_counter()
         got = run(audio, lang)
         work += time.perf_counter() - t0
         speech += len(audio) / 16000
-        errors += distance(words(text), words(got))
+        d = distance(words(text), words(got))
+        if d > 1.5 * len(words(text)) or d >= 4 and bad < 6:
+            bad += 1
+            print(f"  ref: {text}\n  got: {got[:200]}", flush=True)
+        errors += d
         total += len(words(text))
     print(f"TABLE | {name} | {lang} | {kind} | {errors / total:.1%} | {work / speech:.2f} |", flush=True)
-    print(f"  ref: {text}\n  got: {got}", flush=True)
