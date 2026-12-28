@@ -17,6 +17,11 @@ class Diarizer(
 ) {
     class Match(val speaker: Int?, val similarity: Double?, val embedding: FloatArray, val reliable: Boolean)
 
+    class SavedVoice(val id: Int, val sum: FloatArray, val langs: Map<String, Int>)
+
+    /** All known voices, to continue a conversation later. */
+    class Snapshot(val voices: List<SavedVoice>, val nextId: Int)
+
     private class Voice(val sum: FloatArray) {
         val langs = HashMap<String, Int>()
     }
@@ -28,6 +33,16 @@ class Diarizer(
     fun reset() {
         voices.clear()
         nextId = 1
+    }
+
+    @Synchronized
+    fun snapshot() = Snapshot(voices.map { (id, v) -> SavedVoice(id, v.sum.copyOf(), v.langs.toMap()) }, nextId)
+
+    @Synchronized
+    fun restore(snapshot: Snapshot) {
+        voices.clear()
+        for (v in snapshot.voices) voices[v.id] = Voice(v.sum.copyOf()).also { it.langs.putAll(v.langs) }
+        nextId = snapshot.nextId
     }
 
     fun identify(audio: FloatArray): Match {

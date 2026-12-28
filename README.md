@@ -12,10 +12,10 @@ each person gets their own colour, the translation is shown large and the origin
 - People panel: rename speakers, merge two speakers who are the same person, adjust voice matching.
 
 This is a fork of [Daetheys/LiveTranslate](https://github.com/Daetheys/LiveTranslate) that adds an
-**Android app** (`android/`): French ⇄ Hungarian, no Google services, no internet once the models are
+**Android app, DaelluTranslate** (`android/`): French ⇄ Hungarian, no Google services, no internet once the models are
 downloaded. **[Install it and read more](docs/ANDROID.md)**.
 
-<img src="docs/android-4-chat.jpg" alt="LiveTranslate on Android" width="300">
+<img src="docs/android-4-chat.jpg" alt="DaelluTranslate on Android" width="300">
 
 The original desktop app (`desktop/`) runs on Windows with an NVIDIA GPU. An iPhone version is only
 planned: see [docs/IOS_PORT.md](docs/IOS_PORT.md).

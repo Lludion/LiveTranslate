@@ -33,6 +33,18 @@ class DiarizerTest {
         assertEquals(1, say(0.5f, 0.6f))
     }
 
+    @Test fun voicesSurviveARestart() {
+        say(1f, 0f, lang = "hu")
+        say(1f, 0f, lang = "hu")
+        say(0f, 1f)
+        val restarted = Diarizer({ floatArrayOf(it[0], it[1]) })
+        restarted.restore(diarizer.snapshot())
+        fun who(x: Float, y: Float) = restarted.identify(FloatArray(3 * SAMPLE_RATE).also { it[0] = x; it[1] = y })
+        assertEquals(1, who(0.9f, 0.1f).speaker)
+        assertEquals("hu", restarted.usualLang(1))
+        assertEquals(3, restarted.commit(who(-1f, 0f), "fr"))
+    }
+
     @Test fun usualLanguageNeedsTwoUtterances() {
         say(1f, 0f, lang = "hu")
         assertNull(diarizer.usualLang(1))

@@ -40,6 +40,13 @@ val fetchFiles by tasks.registering {
             error("sherpa-onnx $sherpaVersion has SHA-256 $sha instead of $sherpaSha256")
         }
         fetch("$modelsUrl/models.json", modelList)
+        // The list is published by another workflow: do not build an app that lacks files it needs.
+        for (folder in listOf("parakeet", "language", "fr-hu", "hu-fr")) {
+            if ("\"$folder/" !in modelList.readText()) {
+                modelList.delete()
+                error("$folder is not in $modelsUrl yet: run the \"Android models\" workflow first")
+            }
+        }
     }
 }
 tasks.named("preBuild") { dependsOn(fetchFiles) }

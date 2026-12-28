@@ -13,6 +13,7 @@ class EngineTest {
     private val finals = LinkedBlockingQueue<List<Utterance?>>()
     private val errors = LinkedBlockingQueue<Throwable>()
     private var canForce = false
+    private var ear: String? = null
     private var forced: String? = null
 
     private val recognizer = object : Recognizer {
@@ -33,7 +34,7 @@ class EngineTest {
         override fun onFinal(utterance: Utterance?) { finals.put(listOf(utterance)) }
         override fun onError(error: Throwable) { errors.put(error) }
     }
-    private val engine = Engine({ it[0] }, {}, recognizer, translator, Diarizer({ floatArrayOf(1f, 0f) }), listener)
+    private val engine = Engine({ it[0] }, {}, recognizer, translator, Diarizer({ floatArrayOf(1f, 0f) }), { ear }, listener)
 
     @After fun close() = engine.close()
 
@@ -69,6 +70,14 @@ class EngineTest {
         say("Nem értem.")
         assertEquals("Rendben.", say("Alex.", "Rendben.")!!.text)
         assertEquals("hu", forced)
+    }
+
+    @Test fun slipIntoAnotherLanguageIsAskedAgainInTheOneHeard() {
+        canForce = true
+        ear = "hu"
+        val u = say("So you have a fair fee.", "Lett a férfi.")!!
+        assertEquals("hu", forced)
+        assertEquals("hu" to "Lett a férfi.", u.src to u.text)
     }
 
     @Test fun survivesAFailure() {

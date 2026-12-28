@@ -32,6 +32,30 @@ object LanguageId {
         bocsánat elnézést uram legyen olyan ilyen sok kicsit több aztán pedig viszont ezek azok jön megy megyek megyünk""",
     )
 
+    /** Frequent words of the languages Parakeet slips into, when they do not exist in French or Hungarian. */
+    private val OTHER_WORDS = words(
+        """the and you that it's is this was are not have with for they what your all my we be at so but can do
+        there from know like just yeah okay don't i'm he she will would about out up get if when of or by an
+        her his him our their been did has had were who how which then them some could want really going
+        und ich das ist der nicht wir mit auf für ein eine sie auch aber wenn war sind haben oder wie noch
+        och att det jag på som är för av till den har inte med om så här var kan man men
+        het een ik van niet dat zijn voor maar ook dit wat heb naar que los las por como para pero
+        che per con sono della una il di non più anche questo""",
+    ) - FR_WORDS - HU_WORDS
+    private val OTHER_LETTERS = Regex("[^\\p{IsLatin}\\P{L}]|[ßåøæñãõłęąćśżźčšžřěđțșăìò]")
+
+    /**
+     * True when the text is mostly neither French nor Hungarian: Parakeet cannot be limited to two
+     * languages, and slips into others on short phrases.
+     */
+    fun isForeign(text: String): Boolean {
+        if (OTHER_LETTERS.containsMatchIn(text.lowercase())) return true
+        val all = Regex("[\\p{L}'’]+").findAll(text.lowercase()).map { it.value.replace('’', '\'') }.toList()
+        val other = all.count { it in OTHER_WORDS }
+        val ours = all.count { it in FR_WORDS || it in HU_WORDS }
+        return other > 0 && other >= ours
+    }
+
     private fun words(s: String) = s.trim().split(Regex("\\s+")).toSet()
     private val TOKEN = Regex("\\p{L}+")
 

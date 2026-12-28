@@ -12,8 +12,6 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -58,11 +56,5 @@ class PipelineTest {
                 assertTrue(heard.all { it.translation.isNotBlank() })
             }
         }
-    }
-
-    private fun readWav(file: File): FloatArray {
-        val bytes = file.readBytes()
-        val data = ByteBuffer.wrap(bytes, 44, bytes.size - 44).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-        return FloatArray(data.remaining()) { data.get(it) / 32768f }
     }
 }

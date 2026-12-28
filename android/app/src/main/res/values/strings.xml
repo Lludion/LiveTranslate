@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">LiveTranslate</string>
+    <string name="app_name">DaelluTranslate</string>
 
     <string name="status_loading">Loading models…</string>
     <string name="status_ready">Ready</string>
     <string name="status_listening">Listening…</string>
     <string name="status_error">Could not start</string>
     <string name="empty_title">Tap the mic and start talking</string>
-    <string name="empty_text">French and Hungarian are detected automatically. Each voice gets its own colour.</string>
+    <string name="empty_text">French and Hungarian are detected automatically. Each voice gets its own colour. The conversation stays on this phone until you start a new one.</string>
     <string name="unsure">⚠ unsure</string>
     <string name="mic_start">Start listening</string>
     <string name="mic_stop">Stop listening</string>
@@ -56,7 +56,9 @@
     <string name="tune_preview">Live preview every</string>
     <string name="tune_preview_hint">How often the sentence being spoken is updated. Off: less work for the phone.</string>
     <string name="tune_language">Certainty about the language</string>
-    <string name="tune_language_hint">Below this, the app assumes the language this person usually speaks. Higher: relies more on the person.</string>
+    <string name="tune_language_hint">Below this, the app listens again in the language it heard. Higher: checks more often, a little slower.</string>
+    <string name="tune_trust_ear">Shortest speech to judge the language by ear</string>
+    <string name="tune_trust_ear_hint">When a sentence is unclear and shorter than this, the app assumes the language this person usually speaks.</string>
     <string name="tune_repetition">Repetition allowed</string>
     <string name="tune_repetition_hint">Text repeating itself more than this is dropped as an error. Lower: stricter.</string>
     <string name="tune_beams">Translations compared</string>
@@ -76,7 +78,7 @@
     <string name="open_settings">Open app settings</string>
 
     <string name="setup_title">Download the models</string>
-    <string name="setup_text">LiveTranslate runs entirely on this phone. It needs %1$s of speech and translation models, downloaded once. Wi-Fi is recommended.</string>
+    <string name="setup_text">DaelluTranslate runs entirely on this phone. It needs %1$s of speech and translation models, downloaded once. Wi-Fi is recommended.</string>
     <string name="setup_blocked">Network access is off for this app, so it cannot download. Switch it on in the app\'s permissions, then come back. You can switch it off again right afterwards.</string>
     <string name="setup_more_title">Better speech recognition</string>
     <string name="setup_more_text">%1$s: %2$s It needs %3$s more. Until then, the current model keeps working.</string>
@@ -109,6 +111,6 @@
     <string name="lock_no_switch_text">GrapheneOS and a few other systems have this switch; standard Android does not. There, the app still works offline and makes no connections by itself, but the system cannot enforce it.</string>
     <string name="lock_continue">Continue anyway</string>
 
-    <string name="mic_denied">LiveTranslate needs the microphone. Allow it in the app\'s settings.</string>
+    <string name="mic_denied">DaelluTranslate needs the microphone. Allow it in the app\'s settings.</string>
     <string name="mic_error">The microphone could not be opened. Is another app using it?</string>
 </resources>

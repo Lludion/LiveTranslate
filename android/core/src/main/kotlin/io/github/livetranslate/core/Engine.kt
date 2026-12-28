@@ -51,6 +51,8 @@ class Engine(
     private val recognizer: Recognizer,
     private val translator: Translator,
     val diarizer: Diarizer,
+    /** Tells "fr" from "hu" by the sound alone; null when it cannot. */
+    private val languageByEar: (FloatArray) -> String?,
     private val listener: EngineListener,
     settings: Settings = Settings(),
 ) : AutoCloseable {
@@ -115,35 +117,40 @@ class Engine(
 
     private fun process(job: Job) {
         val t0 = System.nanoTime()
-        var text = TextFix.collapseRepeats(recognizer.transcribe(job.audio))
-        if (isNoise(text)) return emit(job, null)
-
-        var probs = LanguageId.probabilities(text)
-        var lang = probs.maxByOrNull { it.value }!!.key
         val match = if (job.final) diarizer.identify(job.audio) else null
-
-        // Short phrases are ambiguous; a known speaker's usual language is a better guess.
-        var fromSpeaker = false
-        val usual = match?.let { diarizer.usualLang(it.speaker) }
-        if (usual != null && usual != lang && probs.getValue(lang) < settings.languageSure) {
-            lang = usual
-            fromSpeaker = true
-            if (recognizer.canForceLanguage) {
-                text = TextFix.collapseRepeats(recognizer.transcribe(job.audio, usual))
-                if (isNoise(text)) return emit(job, null)
-                probs = LanguageId.probabilities(text)
-            }
-        }
-
-        val tgt = if (lang == "fr") "hu" else "fr"
-        val translation = translator.translate(text, lang, tgt, beams = if (job.final) settings.translationBeams else 1)
+        val heard = recognize(job.audio, match?.let { diarizer.usualLang(it.speaker) }) ?: return emit(job, null)
+        val tgt = if (heard.lang == "fr") "hu" else "fr"
+        val translation = translator.translate(heard.text, heard.lang, tgt, beams = if (job.final) settings.translationBeams else 1)
         if (job.conversation != conversation) return // cleared meanwhile
         emit(job, Utterance(
-            src = lang, tgt = tgt, text = text, translation = translation,
-            speaker = match?.let { diarizer.commit(it, lang) },
-            uncertain = fromSpeaker || probs.getValue(lang) < settings.languageSure,
+            src = heard.lang, tgt = tgt, text = heard.text, translation = translation,
+            speaker = match?.let { diarizer.commit(it, heard.lang) },
+            uncertain = heard.uncertain,
             latencySeconds = (System.nanoTime() - t0) / 1e9,
         ))
+    }
+
+    private class Heard(val text: String, val lang: String, val uncertain: Boolean)
+
+    /** Text and language, or null for noise. [usual] is the language this speaker normally uses, if known. */
+    private fun recognize(audio: FloatArray, usual: String?): Heard? {
+        val text = TextFix.collapseRepeats(recognizer.transcribe(audio))
+        val (lang, certainty) = LanguageId.probabilities(text).maxByOrNull { it.value }!!
+        if (TextFix.isEmpty(text)) return null
+        val sure = certainty >= settings.languageSure && !LanguageId.isForeign(text)
+        if (sure) return if (isNoise(text)) null else Heard(text, lang, uncertain = false)
+
+        // The model hesitated, or slipped into a third language: decide by ear, then ask again.
+        // Very short sounds say little about the language; there the person is the better clue.
+        val short = audio.size < settings.trustEar * SAMPLE_RATE
+        val spoken = if (usual != null && short) usual else languageByEar(audio) ?: usual ?: lang
+        if (recognizer.canForceLanguage) {
+            val again = TextFix.collapseRepeats(recognizer.transcribe(audio, spoken))
+            if (!isNoise(again) && !LanguageId.isForeign(again)) {
+                return Heard(again, spoken, uncertain = short || spoken != lang && !LanguageId.isForeign(text))
+            }
+        }
+        return if (isNoise(text)) null else Heard(text, spoken, uncertain = true)
     }
 
     private fun isNoise(text: String) =

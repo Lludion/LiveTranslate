@@ -36,16 +36,16 @@ jobs:
             export ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
           fi
           ./gradlew :core:test :app:lintRelease :app:assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/LiveTranslate.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/DaelluTranslate.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: LiveTranslate-apk
-          path: ${{ runner.temp }}/LiveTranslate.apk
+          name: DaelluTranslate-apk
+          path: ${{ runner.temp }}/DaelluTranslate.apk
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/LiveTranslate.apk" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/DaelluTranslate.apk" --generate-notes
 
   # Runs the complete pipeline on an emulated phone, with the real models and real recordings.
   emulator:

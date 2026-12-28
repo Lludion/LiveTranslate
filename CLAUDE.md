@@ -12,7 +12,8 @@ diarization, shown as a phone-style chat. Everything runs locally; no cloud APIs
   and translates/attributes a real French sentence end to end. **Not yet verified**: a full
   multi-speaker conversation with these defaults (the dev PC ran out of memory during that test),
   and the NLLB fallback for other languages (hit MemoryError on the dev PC; now fails gracefully).
-- `android/`: native Kotlin app, FR ⇄ HU only. Pipeline, download and screens are tested in CI on an
+- `android/`: **DaelluTranslate**, native Kotlin app (the package stays `io.github.livetranslate`: changing it
+  would make phones download the models again), FR ⇄ HU only. Pipeline, download and screens are tested in CI on an
   emulator with the real models. **Not yet verified on a real phone**: speed, microphone, and the
   check that GrapheneOS's Network permission is off. Read [docs/ANDROID.md](docs/ANDROID.md) first.
 - `ios/`: does not exist yet. The goal is a native iPhone 15 Pro app with bundled models: read

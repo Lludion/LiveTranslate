@@ -20,6 +20,7 @@ import io.github.livetranslate.core.EngineListener
 import io.github.livetranslate.core.Settings
 import io.github.livetranslate.core.Utterance
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -27,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 import kotlin.concurrent.thread
 
@@ -91,6 +93,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     var notice by mutableStateOf<UiText?>(null)
 
+    private val conversations = ConversationStore(File(app.filesDir, "conversation.json"))
+    // One write at a time, in order; not tied to the screen, so that the last write is never cut off.
+    private val saver = CoroutineScope(Dispatchers.IO.limitedParallelism(1))
     private var downloadJob: Job? = null
     private var microphone: Microphone? = null
     private var loaded: LoadedEngine? = null
@@ -108,6 +113,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val speaker = utterance?.speaker ?: return@onMain
             if (speaker !in speakers) speakers += speaker
             messages += Message((messages.lastOrNull()?.id ?: 0) + 1, utterance, speaker)
+            saveConversation()
         }
 
         override fun onError(error: Throwable) {
@@ -125,6 +131,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // Loading starts here: everything above must be initialised first.
     init {
+        conversations.load()?.let {
+            messages += it.messages
+            speakers += it.speakers
+            names += it.names
+            diarizer.restore(it.voices)
+        }
         val usable = speechModel.takeIf(store::isInstalled) ?: SpeechModel.entries.find(store::isInstalled)
         if (usable == null) {
             openSetup(speechModel)
@@ -320,6 +332,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun newConversation() {
         loaded?.engine?.newConversation() ?: diarizer.reset()
         clearConversation()
+        saveConversation()
+    }
+
+    /** After every change, so that nothing is lost however the app ends. */
+    private fun saveConversation() {
+        val now = Conversation(messages.toList(), names.toMap(), speakers.toList(), diarizer.snapshot())
+        saver.launch { conversations.save(now) }
     }
 
     private fun clearConversation() {
@@ -331,6 +350,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun rename(speaker: Int, name: String) {
         if (name.isBlank()) names.remove(speaker) else names[speaker] = name.trim()
+        saveConversation()
     }
 
     fun merge(src: Int, dst: Int) {
@@ -338,6 +358,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         for (i in messages.indices) if (messages[i].speaker == src) messages[i] = messages[i].copy(speaker = dst)
         speakers.remove(src)
         names.remove(src)
+        saveConversation()
     }
 
     // ---------- settings ----------

@@ -20,6 +20,14 @@ class LanguageIdTest {
         for (t in hungarian) assertTrue("$t ${LanguageId.hungarian(t)}", LanguageId.hungarian(t) > 0.8)
     }
 
+    /** Real slips of Parakeet on short French and Hungarian phrases. */
+    @Test fun noticesOtherLanguages() {
+        for (t in listOf("But all they will need is", "Really I just like", "On the grade shop.", "Yeah, what's the final?",
+            "Det här är så rätt.", "А шпактру машик опікав.", "It's uh the huh", "Did I visit the fit?", "So you have a fair fee.",
+            "Und am Brachtmann abschlagen.")) assertTrue(t, LanguageId.isForeign(t))
+        for (t in french + hungarian) assertTrue(t, !LanguageId.isForeign(t))
+    }
+
     @Test fun unsureWhenThereIsNothingToGoOn() {
         for (t in listOf("", "12", "a", "OK")) assertTrue(t, LanguageId.hungarian(t) in 0.2..0.8)
     }

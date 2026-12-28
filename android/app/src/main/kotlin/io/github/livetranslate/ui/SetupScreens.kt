@@ -168,6 +168,6 @@ fun WideButton(text: String, onClick: () -> Unit) {
 fun Logo(size: Int) {
     Box(Modifier.size(size.dp).background(LogoGradient, RoundedCornerShape((size * 0.32f).dp)),
         contentAlignment = Alignment.Center) {
-        Text("LT", fontSize = (size * 0.37f).sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text("DT", fontSize = (size * 0.37f).sp, fontWeight = FontWeight.Bold, color = Color.White)
     }
 }

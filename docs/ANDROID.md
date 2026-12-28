@@ -1,4 +1,4 @@
-# Android app
+# DaelluTranslate, the Android app
 
 Native Kotlin app (Jetpack Compose, no web view), French ⇄ Hungarian only. It uses no Google
 services and runs entirely on the phone. Made for GrapheneOS; works on any 64-bit ARM phone with
@@ -6,8 +6,8 @@ Android 10 or later and about 6 GB of RAM.
 
 ## Install
 
-1. On GitHub: **Actions → Android → latest green run → Artifacts → LiveTranslate-apk**. Unzip it.
-2. Copy `LiveTranslate.apk` to the phone and open it.
+1. On GitHub: **Actions → Android → latest green run → Artifacts → DaelluTranslate-apk**. Unzip it.
+2. Copy `DaelluTranslate.apk` to the phone and open it.
    On GrapheneOS, leave **Network** allowed in the install dialog: the first start needs it.
 3. Open the app and download the models (1.3 GB, once). It continues where it stopped if interrupted.
 4. The app then asks you to remove its network permission: **Permissions → Network → Don't allow**.
@@ -20,9 +20,11 @@ download, but the system does not enforce it.
 | Step | Desktop | Android | Why |
 |---|---|---|---|
 | Speech recognition | Whisper large-v3-turbo | Parakeet TDT 0.6B v3; Whisper turbo as an option in the settings | Whisper is too slow for live use on a phone, and not more accurate here |
-| Language detection | Whisper's probabilities | read from the recognised words (`LanguageId`) | Parakeet does not report the language |
+| Language detection | Whisper's probabilities | read from the recognised words (`LanguageId`); when in doubt, a small Whisper decides by ear between French and Hungarian | Parakeet does not report the language |
 | "⚠ unsure" | low recognition confidence, or language guessed | language guessed | the library does not expose the confidence |
-| Known speaker's usual language | transcribes again in that language | same with Whisper; Parakeet cannot be told, so only the translation direction changes | |
+| Imposing a language | Whisper's setting | a recording in that language is played to Parakeet first, and its text cut off (`ParakeetRecognizer`) | Parakeet has no language setting: on short phrases it slips into English, Swedish or even Russian |
+| Conversation | lost when the app closes | kept in the app's private storage until "New conversation" (`ConversationStore`) | |
+| Parameters | in the code | adjustable in the settings screen (`Settings`, `Tuning`) | |
 | Subtitle-credit filter | always | Whisper only | Parakeet does not invent these sentences |
 | Microphone off mid-sentence | the sentence is lost | it is finished | |
 | Other languages, session logs | yes | no | not needed |
@@ -90,4 +92,5 @@ and add these repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_P
 ## Licences
 
 The models and their licences are listed in [`android/models/NOTICE.md`](../android/models/NOTICE.md).
-The original LiveTranslate repository has no licence file: ask its author before distributing the app.
+The original LiveTranslate repository has no licence file. Its author, Daetheys, has given permission for
+this fork (December 2026).

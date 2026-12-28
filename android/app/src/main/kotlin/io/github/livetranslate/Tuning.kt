@@ -36,6 +36,8 @@ class Tuning(
         val TEXT = listOf(
             Tuning("language", R.string.tune_language, R.string.tune_language_hint, 0.5..1.0, 0.05, "",
                 { it.languageSure }, { s, v -> s.copy(languageSure = v) }),
+            Tuning("trust_ear", R.string.tune_trust_ear, R.string.tune_trust_ear_hint, 0.0..5.0, 0.5, "s",
+                { it.trustEar }, { s, v -> s.copy(trustEar = v) }),
             Tuning("repetition", R.string.tune_repetition, R.string.tune_repetition_hint, 1.6..4.0, 0.2, "",
                 { it.maxRepetition }, { s, v -> s.copy(maxRepetition = v) }),
             Tuning("beams", R.string.tune_beams, R.string.tune_beams_hint, 1.0..8.0, 1.0, "",
