@@ -15,6 +15,6 @@ jobs:
           python-version: "3.12"
       - run: pip install -q numpy soundfile huggingface_hub sherpa-onnx==2.0.4 faster-whisper pywhispercpp
       - run: |
-          for model in whisper-onnx whisper-ct2; do
+          for model in whisper-onnx-500 whisper-onnx-300 whisper-onnx-150; do
             python android/models/compare.py $model "$RUNNER_TEMP/models" || true
           done

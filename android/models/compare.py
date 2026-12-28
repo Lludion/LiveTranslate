@@ -171,10 +171,11 @@ elif name == "canary":
     print("files from", p[0], file=sys.stderr)
     run = onnx(sherpa_onnx.OfflineRecognizer.from_nemo_canary(*p, src_lang="fr", tgt_lang="fr", num_threads=4),
                lambda lang: {"src_lang": lang, "tgt_lang": lang})
-elif name == "whisper-onnx":
+elif name.startswith("whisper-onnx"):
     import sherpa_onnx
     p = [fetch(f"whisper-{f}", f"{folder}/whisper/{f}") for f in ("encoder.onnx", "decoder.onnx", "tokens.txt")]
-    run = onnx(sherpa_onnx.OfflineRecognizer.from_whisper(*p, language="", num_threads=4),
+    run = onnx(sherpa_onnx.OfflineRecognizer.from_whisper(*p, language="", num_threads=4,
+                                                         tail_paddings=int((name.split("-") + ["1000"])[2])),
                lambda lang: {"language": lang, "max_tokens_per_second": "20"})
 elif name.startswith("language-"):  # French or Hungarian, by ear, with a small Whisper
     import subprocess
