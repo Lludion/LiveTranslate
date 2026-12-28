@@ -97,6 +97,9 @@ android {
         includeInBundle = false
     }
 
+    // sherpa-onnx brings its own ONNX Runtime for 32-bit x86 (only there), which clashes with ours.
+    packaging { jniLibs.excludes += "lib/x86/*" }
+
     lint { abortOnError = true }
 }
 
