@@ -1,4 +1,6 @@
-torch==2.16.0
+# Opus-MT ships old-format .bin weights: newer torch versions only open those with weights_only=False,
+# which lets the file run code. 2.8 reads them safely.
+torch==2.8.0
 transformers==5.27.1
 onnx==1.24.0
 onnxruntime==1.32.0
