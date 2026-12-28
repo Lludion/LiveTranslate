@@ -1,4 +1,4 @@
-Model files for the LiveTranslate Android app. The app downloads them once, checks their SHA-256 and then works offline.
+Model files for DaelluTranslate, the Android app. The app downloads them once, checks their SHA-256 and then works offline.
 
 | Files | Model | Author | Licence | Changes |
 |---|---|---|---|---|
