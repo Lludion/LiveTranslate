@@ -50,7 +50,7 @@ fi
 if missing cohere/; then
 echo "French speech: Cohere Transcribe 2 Nano int8"
 mkdir -p "$M/cohere"
-hf download Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int8 --include "*.onnx*" tokens.txt --local-dir "$OUT/cohere"
+hf download Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int8 --include "*.onnx*" --include tokens.txt --local-dir "$OUT/cohere"
 mv "$OUT"/cohere/*.onnx* "$OUT/cohere/tokens.txt" "$M/cohere/"
 fi
 
