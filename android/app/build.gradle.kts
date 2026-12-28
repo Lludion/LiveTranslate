@@ -41,7 +41,7 @@ val fetchFiles by tasks.registering {
         }
         fetch("$modelsUrl/models.json", modelList)
         // The list is published by another workflow: do not build an app that lacks files it needs.
-        for (folder in listOf("parakeet", "whisper", "fr-hu", "hu-fr")) {
+        for (folder in listOf("detector", "cohere", "whisper-hu", "fr-hu", "hu-fr")) {
             if ("\"$folder/" !in modelList.readText()) {
                 modelList.delete()
                 error("$folder is not in $modelsUrl yet: run the \"Android models\" workflow first")
@@ -54,6 +54,7 @@ tasks.named("preBuild") { dependsOn(fetchFiles) }
 android {
     namespace = "io.github.livetranslate"
     compileSdk = 36
+    ndkVersion = "28.2.13676358"
 
     defaultConfig {
         applicationId = "io.github.livetranslate"
@@ -69,6 +70,8 @@ android {
         }
         buildConfigField("String", "MODELS_URL", "\"$modelsUrl\"")
     }
+
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
 
     signingConfigs {
         // Android only installs an update signed with the same key. The key in the repository is

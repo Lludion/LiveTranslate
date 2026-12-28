@@ -27,20 +27,15 @@ import java.util.concurrent.TimeUnit
 class PipelineTest {
     private val folder = File("/data/local/tmp/models")
 
-    @Test fun parakeet() = run(SpeechModel.PARAKEET)
-
-    @Test fun whisper() = run(SpeechModel.WHISPER)
-
-    private fun run(model: SpeechModel) {
+    @Test fun understandsBothLanguages() {
         assumeTrue("no models on this device", File(folder, "fr.wav").canRead())
         val events = LinkedBlockingQueue<Any>()
-        val previews = LinkedBlockingQueue<Utterance>()
         val listener = object : EngineListener {
-            override fun onPartial(utterance: Utterance) { previews.put(utterance) }
-            override fun onFinal(utterance: Utterance?) { events.put(utterance ?: "dropped") }
+            override fun onBusy(busy: Boolean) = Unit
+            override fun onSentence(utterance: Utterance?) { events.put(utterance ?: "dropped") }
             override fun onError(error: Throwable) { events.put(error) }
         }
-        LoadedEngine(folder, model, Diarizer({ error("replaced") }), Settings(), listener).use { loaded ->
+        LoadedEngine(folder, Diarizer({ error("replaced") }), Settings(), listener).use { loaded ->
             for (lang in listOf("fr", "hu")) {
                 val audio = readWav(File(folder, "$lang.wav"))
                 for (i in 0..audio.size - CHUNK step CHUNK) loaded.feed(audio.copyOfRange(i, i + CHUNK))
@@ -51,7 +46,7 @@ class PipelineTest {
                     if (event is Throwable) throw AssertionError("engine error", event)
                     if (event is Utterance) heard += event
                 }
-                println("RESULT $model $lang (${audio.size / 16000} s of speech)")
+                println("RESULT $lang (${audio.size / 16000} s of speech)")
                 heard.forEach { println("RESULT   #${it.speaker} ${it.src} ${it.latencySeconds} s: ${it.text}  =>  ${it.translation}") }
                 assertTrue("nothing recognised", heard.isNotEmpty())
                 assertEquals(lang, heard.maxBy { it.text.length }.src)

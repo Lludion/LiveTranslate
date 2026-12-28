@@ -13,14 +13,12 @@ const val CHUNK = 512
 class Segmenter(
     private val vad: (FloatArray) -> Float,
     private val resetVad: () -> Unit,
-    private val onPartial: (FloatArray) -> Unit,
     private val onFinal: (FloatArray) -> Unit,
     @Volatile var settings: Settings = Settings(),
 ) {
     private val pre = ArrayDeque<FloatArray>()
     private val buf = ArrayList<FloatArray>()
     private var silence = 0
-    private var sincePartial = 0
 
     var speaking = false
         private set
@@ -39,13 +37,11 @@ class Segmenter(
                 buf.addAll(pre)
                 pre.clear()
                 silence = 0
-                sincePartial = 0
             }
             return
         }
 
         buf += chunk
-        sincePartial++
         silence = if (p < s.voiceThreshold - 0.15) silence + 1 else 0
 
         val ended = silence >= chunks(s.pause)
@@ -56,9 +52,6 @@ class Segmenter(
                 speaking = false
                 resetVad()
             }
-        } else if (s.previewEvery > 0 && sincePartial >= chunks(s.previewEvery)) {
-            sincePartial = 0
-            onPartial(concat())
         }
     }
 
@@ -73,7 +66,6 @@ class Segmenter(
     private fun emitFinal() {
         if (buf.size - silence >= chunks(settings.minSpeech)) onFinal(concat())
         buf.clear()
-        sincePartial = 0
         silence = 0
     }
 

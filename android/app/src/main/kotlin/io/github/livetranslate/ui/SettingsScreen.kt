@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -44,15 +43,12 @@ import androidx.compose.ui.unit.sp
 import io.github.livetranslate.AppViewModel
 import io.github.livetranslate.MicMode
 import io.github.livetranslate.R
-import io.github.livetranslate.SpeechModel
 import io.github.livetranslate.Tuning
 import io.github.livetranslate.core.Settings
-import io.github.livetranslate.formatBytes
 import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(vm: AppViewModel, openAppSettings: () -> Unit) {
-    val context = LocalContext.current
     BackHandler(onBack = vm::closeSettings)
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(),
@@ -67,17 +63,6 @@ fun SettingsScreen(vm: AppViewModel, openAppSettings: () -> Unit) {
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                 Hint(stringResource(R.string.settings_live))
-
-                Heading(R.string.engine)
-                for (model in SpeechModel.entries) {
-                    val hint = stringResource(model.hint)
-                    Choice(
-                        stringResource(model.title),
-                        if (vm.isInstalled(model)) hint
-                        else stringResource(R.string.engine_download, hint, formatBytes(context, vm.missingBytes(model))),
-                        selected = vm.speechModel == model,
-                    ) { vm.chooseModel(model) }
-                }
 
                 Heading(R.string.mic_mode)
                 for (mode in MicMode.entries) {

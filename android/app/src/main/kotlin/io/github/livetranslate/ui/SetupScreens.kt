@@ -1,6 +1,5 @@
 package io.github.livetranslate.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.livetranslate.AppViewModel
 import io.github.livetranslate.R
-import io.github.livetranslate.SpeechModel
 import io.github.livetranslate.UiText
 import io.github.livetranslate.formatBytes
 
@@ -72,18 +70,12 @@ private fun Body(text: String, color: Color = MaterialTheme.colorScheme.onSurfac
     Text(text, fontSize = 16.sp, lineHeight = 23.sp, color = color)
 
 @Composable
-fun SetupScreen(vm: AppViewModel, model: SpeechModel, openAppSettings: () -> Unit) {
+fun SetupScreen(vm: AppViewModel, openAppSettings: () -> Unit) {
     val context = LocalContext.current
-    val total = vm.totalBytes(model)
+    val total = vm.totalBytes
     val download = vm.download
-    if (vm.canTalk) BackHandler { vm.leaveSetup() }
 
-    val missing = vm.missingBytes(model)
-    Page(
-        stringResource(if (vm.canTalk) R.string.setup_more_title else R.string.setup_title),
-        if (vm.canTalk) stringResource(R.string.setup_more_text, stringResource(model.title), stringResource(model.hint), formatBytes(context, missing))
-        else stringResource(R.string.setup_text, formatBytes(context, total)),
-    ) {
+    Page(stringResource(R.string.setup_title), stringResource(R.string.setup_text, formatBytes(context, total - download.doneBytes))) {
         if (download.running || download.doneBytes > 0) {
             LinearProgressIndicator(
                 progress = { (download.doneBytes.toFloat() / total).coerceIn(0f, 1f) },
@@ -106,7 +98,7 @@ fun SetupScreen(vm: AppViewModel, model: SpeechModel, openAppSettings: () -> Uni
             download.running -> {
                 Body(stringResource(R.string.setup_keep_open))
                 Spacer(Modifier.height(16.dp))
-                TextButton(onClick = { vm.pauseDownload(model) }) { Text(stringResource(R.string.setup_cancel)) }
+                TextButton(onClick = { vm.pauseDownload() }) { Text(stringResource(R.string.setup_cancel)) }
             }
             vm.networkBlocked -> {
                 Body(stringResource(R.string.setup_blocked))
@@ -114,17 +106,8 @@ fun SetupScreen(vm: AppViewModel, model: SpeechModel, openAppSettings: () -> Uni
                 WideButton(stringResource(R.string.open_settings), openAppSettings)
             }
             else -> WideButton(
-                if (vm.unfinished == model) stringResource(R.string.setup_resume)
-                else stringResource(R.string.setup_start, formatBytes(context, missing)),
-            ) { vm.startDownload(model) }
-        }
-        if (vm.canTalk) {
-            TextButton(onClick = vm::leaveSetup, Modifier.fillMaxWidth()) { Text(stringResource(R.string.setup_back)) }
-            if (vm.unfinished == model) {
-                TextButton(onClick = { vm.cancelDownload(model) }, Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.setup_discard), color = MaterialTheme.colorScheme.error)
-                }
-            }
+                stringResource(R.string.setup_start, formatBytes(context, total - download.doneBytes)), vm::startDownload,
+            )
         }
     }
 }

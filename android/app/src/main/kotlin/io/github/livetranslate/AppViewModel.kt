@@ -23,7 +23,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -38,8 +37,8 @@ data class Message(val id: Long, val utterance: Utterance, val speaker: Int)
 class UiText(@param:StringRes val id: Int, vararg val args: Any)
 
 sealed interface Screen {
-    /** Offers to download what [model] needs. */
-    data class Setup(val model: SpeechModel) : Screen
+    /** The download of the models. */
+    data object Setup : Screen
 
     /** Asks the user to take the network permission away. */
     data object LockNetwork : Screen
@@ -59,13 +58,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val store = ModelStore(app)
 
-    var screen by mutableStateOf<Screen>(Screen.Setup(SpeechModel.DEFAULT))
+    var screen by mutableStateOf<Screen>(Screen.Setup)
         internal set
-    var download by mutableStateOf(Download(0))
-        private set
-
-    /** The additional model whose download was started but is not complete, if any. */
-    var unfinished by mutableStateOf(savedModel(PREF_UNFINISHED)?.takeUnless(store::isInstalled))
+    var download by mutableStateOf(Download(store.downloadedBytes()))
         private set
 
     var networkBlocked by mutableStateOf(ModelStore.isNetworkBlocked())
@@ -74,16 +69,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         internal set
     var listening by mutableStateOf(false)
         private set
-    var speechModel by mutableStateOf(savedModel(PREF_MODEL) ?: SpeechModel.DEFAULT)
-        private set
     var settings by mutableStateOf(Tuning.load(prefs))
         private set
     var micMode by mutableStateOf(MicMode.entries.find { it.name == prefs.getString(PREF_MIC, null) } ?: MicMode.SPEECH)
         private set
 
     val messages = mutableStateListOf<Message>()
-    var live by mutableStateOf<Utterance?>(null)
-        private set
+
+    /** True while somebody speaks or a sentence is being written. */
+    var busy by mutableStateOf(false)
+        internal set
 
     /** Names given by the user; the others are shown as "Speaker 1", "Speaker 2"… */
     val names = mutableStateMapOf<Int, String>()
@@ -100,16 +95,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var microphone: Microphone? = null
     private var loaded: LoadedEngine? = null
 
-    /** Kept when the speech model changes, so that people keep their names and colours. */
     private val diarizer = Diarizer({ error("models not loaded") })
     private val loading = Mutex()
 
     /** Runs on the engine's worker thread. */
     internal val listener = object : EngineListener {
-        override fun onPartial(utterance: Utterance) = onMain { live = utterance }
+        override fun onBusy(busy: Boolean) = onMain { this@AppViewModel.busy = busy }
 
-        override fun onFinal(utterance: Utterance?) = onMain {
-            live = null
+        override fun onSentence(utterance: Utterance?) = onMain {
             val speaker = utterance?.speaker ?: return@onMain
             if (speaker !in speakers) speakers += speaker
             messages += Message((messages.lastOrNull()?.id ?: 0) + 1, utterance, speaker)
@@ -118,10 +111,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         override fun onError(error: Throwable) {
             Log.e(TAG, "Sentence failed", error)
-            onMain {
-                live = null
-                notice = UiText(R.string.error_other, error.message ?: error.javaClass.simpleName)
-            }
+            onMain { notice = UiText(R.string.error_other, error.message ?: error.javaClass.simpleName) }
         }
 
         private fun onMain(action: () -> Unit) {
@@ -138,40 +128,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             diarizer.restore(it.voices)
         }
         store.deleteUnused()
-        val usable = speechModel.takeIf(store::isInstalled) ?: SpeechModel.entries.find(store::isInstalled)
-        if (usable == null) {
-            openSetup(speechModel)
-        } else {
-            speechModel = usable
-            enterChat()
-            val offer = unfinished // the app was closed during a download: offer to go on with it
-                ?: SpeechModel.DEFAULT.takeIf { !store.isInstalled(it) && !prefs.getBoolean(PREF_OFFERED, false) }
-            offer?.let(::openSetup)
-        }
+        if (store.isInstalled) enterChat()
     }
-
-    private fun savedModel(key: String) = SpeechModel.entries.find { it.name == prefs.getString(key, null) }
 
     // ---------- download and network permission ----------
 
-    fun totalBytes(model: SpeechModel) = store.totalBytes(model)
-
-    fun missingBytes(model: SpeechModel) = store.totalBytes(model) - store.downloadedBytes(model)
-
-    fun isInstalled(model: SpeechModel) = store.isInstalled(model)
-
-    /** False on the very first start, when there is nothing to go back to. */
-    val canTalk get() = SpeechModel.entries.any(store::isInstalled)
-
-    private fun saveUnfinished(model: SpeechModel?) {
-        unfinished = model
-        prefs.edit { putString(PREF_UNFINISHED, model?.name) }
-    }
-
-    fun openSetup(model: SpeechModel) {
-        if (!download.running) download = Download(store.downloadedBytes(model))
-        screen = Screen.Setup(model)
-    }
+    val totalBytes get() = store.totalBytes
 
     /** Called whenever the user comes back to the app, maybe from the system settings. */
     fun refreshNetwork() {
@@ -179,13 +141,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (networkBlocked && screen == Screen.LockNetwork) screen = Screen.Chat
     }
 
-    fun startDownload(model: SpeechModel) {
+    fun startDownload() {
         if (downloadJob?.isActive == true) return
-        download = Download(store.downloadedBytes(model), running = true)
-        saveUnfinished(model)
+        download = Download(store.downloadedBytes(), running = true)
         downloadJob = viewModelScope.launch {
             val error = try {
-                store.download(model) { done ->
+                store.download { done ->
                     viewModelScope.launch {
                         if (download.running) {
                             download = Download(done ?: download.doneBytes, running = true, checking = done == null)
@@ -206,41 +167,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 UiText(R.string.error_network)
             }
             networkBlocked = ModelStore.isNetworkBlocked()
-            download = Download(store.downloadedBytes(model), error = error)
+            download = Download(store.downloadedBytes(), error = error)
             if (error == null) {
                 prefs.edit { remove(PREF_NETWORK_KEPT) }
-                saveUnfinished(null)
-                if (screen is Screen.Setup) {
-                    saveModel(model)
-                    enterChat()
-                } else { // the user went back to talking: do not interrupt
-                    notice = UiText(R.string.download_done)
-                }
+                enterChat()
             }
         }
     }
 
-    fun pauseDownload(model: SpeechModel) {
+    fun pauseDownload() {
         downloadJob?.cancel()
-        download = Download(store.downloadedBytes(model))
-    }
-
-    /** Back to the conversation. A running download goes on, and the chat shows its progress. */
-    fun leaveSetup() {
-        prefs.edit { putBoolean(PREF_OFFERED, true) }
-        showChat()
-    }
-
-    /** Gives up on an optional download. */
-    fun cancelDownload(model: SpeechModel) {
-        val job = downloadJob
-        viewModelScope.launch {
-            job?.cancelAndJoin()
-            withContext(Dispatchers.IO) { store.discardPartial(model) }
-            download = Download(0)
-            saveUnfinished(null)
-            showChat()
-        }
+        download = Download(store.downloadedBytes())
     }
 
     /** The user keeps the network permission, or the phone cannot remove it. */
@@ -249,14 +186,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.Chat
     }
 
-    private fun showChat() {
-        networkBlocked = ModelStore.isNetworkBlocked()
-        // Never ask to give up network access while a download still needs it.
-        screen = if (networkBlocked || unfinished != null || prefs.getBoolean(PREF_NETWORK_KEPT, false)) Screen.Chat else Screen.LockNetwork
-    }
-
     private fun enterChat() {
-        showChat()
+        networkBlocked = ModelStore.isNetworkBlocked()
+        screen = if (networkBlocked || prefs.getBoolean(PREF_NETWORK_KEPT, false)) Screen.Chat else Screen.LockNetwork
         loadEngine()
     }
 
@@ -265,16 +197,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun loadEngine() {
         stopListening()
         engineState = EngineState.Loading
-        val model = speechModel
         viewModelScope.launch {
             loading.withLock {
-                if (model != speechModel) return@launch // changed again meanwhile
                 val old = loaded
                 loaded = null
                 engineState = try {
                     loaded = withContext(Dispatchers.IO) {
                         old?.close()
-                        LoadedEngine(store.folder, model, diarizer, settings, listener)
+                        LoadedEngine(store.folder, diarizer, settings, listener)
                     }
                     loaded?.settings = settings // may have changed while loading
                     EngineState.Ready
@@ -284,22 +214,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
-    }
-
-    fun chooseModel(model: SpeechModel) {
-        if (model == speechModel) return
-        if (store.isInstalled(model)) {
-            saveModel(model)
-            loadEngine()
-        } else {
-            stopListening()
-            openSetup(model)
-        }
-    }
-
-    private fun saveModel(model: SpeechModel) {
-        speechModel = model
-        prefs.edit { putString(PREF_MODEL, model.name) }
     }
 
     // ---------- conversation ----------
@@ -346,7 +260,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         messages.clear()
         speakers.clear()
         names.clear()
-        live = null
     }
 
     fun rename(speaker: Int, name: String) {
@@ -397,10 +310,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val TAG = "LiveTranslate"
-        const val PREF_MODEL = "speech_model"
         const val PREF_MIC = "microphone"
-        const val PREF_OFFERED = "default_model_offered"
-        const val PREF_UNFINISHED = "unfinished_download"
         const val PREF_NETWORK_KEPT = "network_kept"
     }
 }

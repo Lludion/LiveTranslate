@@ -21,13 +21,13 @@ download, but the system does not enforce it.
 
 | Step | Desktop | Android | Why |
 |---|---|---|---|
-| Speech recognition | Whisper large-v3-turbo | the same model for finished sentences; Parakeet TDT 0.6B v3 only for the live preview, or for everything if chosen in the settings | Whisper is accurate but slow on a phone: it must not redo the preview every second |
-| Language detection | Whisper's probabilities | Whisper's choice between French and Hungarian; with Parakeet, the recognised words (`LanguageId`) | the library does not give the probabilities |
-| "⚠ unsure" | low recognition confidence, or language guessed | language guessed | the library does not expose the confidence |
-| Third languages | impossible | Parakeet slips into English, Russian or Spanish on short phrases and cannot be limited: such text is dropped (`LanguageId.isForeign`) | |
+| Speech recognition | Whisper large-v3-turbo for both languages | one model per language: Cohere Transcribe 2 Nano for French, a Whisper trained further on Hungarian for Hungarian | lighter, more accurate, and neither can slip into a third language |
+| Language detection | Whisper's probabilities | a small model that only answers "French or Hungarian?" | it must be known before choosing the model |
+| Live preview | yes | no, three dots | only one model runs at a time, and it works on finished sentences |
+| Context | none | the Hungarian model can be given this person's last sentence (`Settings.contextLength`) | |
+| "⚠ unsure" | low recognition confidence, or language guessed | language guessed | the French model gives no confidence |
 | Conversation | lost when the app closes | kept in the app's private storage until "New conversation" (`ConversationStore`) | |
 | Parameters | in the code | adjustable in the settings screen (`Settings`, `Tuning`) | |
-| Subtitle-credit filter | always | Whisper only | Parakeet does not invent these sentences |
 | Microphone off mid-sentence | the sentence is lost | it is finished | |
 | Other languages, session logs | yes | no | not needed |
 
@@ -59,11 +59,11 @@ Share of words wrong on FLEURS recordings, with the files used on the phone:
 android/
   core/      everything that does not need Android, tested on a normal computer
     Segmenter, Diarizer, TextFix, Engine    ports of desktop/pipeline.py and textfix.py
-    LanguageId                              French or Hungarian, from the text
     SentencePiece, BeamSearch, OrtMarian, OpusTranslator    runs the Opus-MT models
   app/
     ModelStore       the download, and the check that network access is off (only class using the network)
-    SpeechModels     Parakeet, Whisper, voice detection and voice prints, through sherpa-onnx
+    SpeechModels     the French model, voice detection and voice prints, through sherpa-onnx
+    WhisperCpp, src/main/cpp    the detector and the Hungarian model, through whisper.cpp
     Microphone, AppViewModel, MainActivity, ui/
   models/    prepares the model files (Python, runs on GitHub)
 ```
@@ -71,6 +71,10 @@ android/
 **Network check.** GrapheneOS tells an app that its internet permission is still granted after you
 removed it, so the app cannot simply ask. It tries to create a socket instead, which fails when
 access is off. The socket is never connected.
+
+**One model at a time.** `Engine` has a single worker thread: voice print, detector, recognition and
+translation follow each other (`EngineTest` checks it). Only the tiny voice detector (Silero, 2 MB) runs on the
+audio thread, because it has to hear when somebody starts speaking.
 
 ## Build
 

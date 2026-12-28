@@ -22,16 +22,16 @@ class DownloadTest {
 
     @Test fun downloadResumesAfterAnInterruption() = runBlocking {
         assertFalse("this phone allows network access", ModelStore.isNetworkBlocked())
-        withTimeoutOrNull(4000) { store.download(SpeechModel.DEFAULT) {} }
-        val kept = store.downloadedBytes(SpeechModel.DEFAULT)
+        withTimeoutOrNull(4000) { store.download {} }
+        val kept = store.downloadedBytes()
         assertTrue("nothing was kept", kept > 0)
-        assertFalse(store.isInstalled(SpeechModel.DEFAULT))
+        assertFalse(store.isInstalled)
 
         var first: Long? = null
-        store.download(SpeechModel.DEFAULT) { if (first == null) first = it }
+        store.download { if (first == null) first = it }
         println("RESULT download: $kept bytes kept, continued at $first")
         assertTrue("started again from zero", first == null || first!! >= kept)
-        assertTrue(store.isInstalled(SpeechModel.DEFAULT))
-        assertEquals(store.totalBytes(SpeechModel.DEFAULT), store.downloadedBytes(SpeechModel.DEFAULT))
+        assertTrue(store.isInstalled)
+        assertEquals(store.totalBytes, store.downloadedBytes())
     }
 }

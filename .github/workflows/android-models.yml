@@ -5,7 +5,8 @@ name: Android models
 on:
   workflow_dispatch:
   push:
-    paths: ["android/models/**", "!android/models/compare.py", "!android/models/fetch_release.py", ".github/workflows/android-models.yml"]
+    branches: [main, android] # it publishes: not from experiments
+    paths: ["android/models/**", "!android/models/compare.py", "!android/models/speech_test.cpp", "!android/models/fetch_release.py", ".github/workflows/android-models.yml"]
 env:
   MODELS_TAG: models-v1
 jobs:

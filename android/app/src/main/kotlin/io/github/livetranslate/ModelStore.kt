@@ -41,13 +41,7 @@ class ModelStore(context: Context) {
             list.getJSONObject(i).run {
                 ModelFile(getString("path"), getString("asset"), getLong("bytes"), getString("sha256"))
             }
-        }
-    }
-
-    /** What [model] needs: its own folders, and the files that every model needs. */
-    private fun of(model: SpeechModel): List<ModelFile> {
-        val others = SpeechModel.entries.flatMap { it.folders } + UNUSED - model.folders.toSet()
-        return files.filter { it.path.substringBefore('/') !in others }
+        }.filter { it.path.substringBefore('/') !in UNUSED }
     }
 
     private fun target(f: ModelFile) = File(folder, f.path)
@@ -56,33 +50,30 @@ class ModelStore(context: Context) {
     /** A file only gets its final name once its checksum was right. */
     private fun isInstalled(f: ModelFile) = target(f).length() == f.bytes
 
-    fun isInstalled(model: SpeechModel) = of(model).all(::isInstalled)
+    val isInstalled get() = files.all(::isInstalled)
 
-    fun totalBytes(model: SpeechModel) = of(model).sumOf { it.bytes }
+    val totalBytes get() = files.sumOf { it.bytes }
 
-    fun downloadedBytes(model: SpeechModel) =
-        of(model).sumOf { if (isInstalled(it)) it.bytes else part(it).length().coerceAtMost(it.bytes) }
-
-    /** Deletes what an unfinished download left behind. */
-    fun discardPartial(model: SpeechModel) = of(model).filter { !isInstalled(it) }.forEach { part(it).delete() }
+    fun downloadedBytes() =
+        files.sumOf { if (isInstalled(it)) it.bytes else part(it).length().coerceAtMost(it.bytes) }
 
     /**
      * Downloads what is missing, resuming where it stopped. [onProgress] gets the bytes present so
      * far, or null while a finished file is being checked.
      */
-    suspend fun download(model: SpeechModel, onProgress: (Long?) -> Unit) = withContext(Dispatchers.IO) {
-        val needed = totalBytes(model) - downloadedBytes(model)
+    suspend fun download(onProgress: (Long?) -> Unit) = withContext(Dispatchers.IO) {
+        val needed = totalBytes - downloadedBytes()
         folder.mkdirs()
         if (folder.usableSpace < needed + SPARE_BYTES) throw DownloadException.NoSpace(needed + SPARE_BYTES)
 
-        for (f in of(model)) {
+        for (f in files) {
             if (isInstalled(f)) continue
             target(f).parentFile?.mkdirs()
             var failures = 0
             while (part(f).length() != f.bytes) {
                 val before = part(f).length()
                 try {
-                    fetch(f) { onProgress(downloadedBytes(model)) }
+                    fetch(f) { onProgress(downloadedBytes()) }
                 } catch (e: IOException) {
                     currentCoroutineContext().ensureActive()
                     if (part(f).length() > before) failures = 0
@@ -155,8 +146,8 @@ class ModelStore(context: Context) {
     fun deleteUnused() = UNUSED.forEach { File(folder, it).deleteRecursively() }
 
     companion object {
-        /** Published for version 0.1.8 only. */
-        private val UNUSED = setOf("language")
+        /** Still published for versions up to 0.1.9. */
+        private val UNUSED = setOf("language", "parakeet", "whisper")
         private const val SPARE_BYTES = 200_000_000L
 
         /**

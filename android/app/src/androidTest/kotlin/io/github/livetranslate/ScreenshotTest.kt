@@ -15,7 +15,7 @@ import java.io.File
 class ScreenshotTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
-    private fun utterance(src: String, speaker: Int?, text: String, translation: String, uncertain: Boolean = false) =
+    private fun utterance(src: String, speaker: Int, text: String, translation: String, uncertain: Boolean = false) =
         Utterance(src, if (src == "fr") "hu" else "fr", text, translation, speaker, uncertain, 0.8)
 
     private fun shoot(name: String) {
@@ -42,13 +42,13 @@ class ScreenshotTest {
             shoot("3-empty")
 
             with(vm.listener) {
-                onFinal(utterance("fr", 1, "Bonjour ! Tu as bien dormi ?", "Jó reggelt! Jól aludtál?"))
-                onFinal(utterance("hu", 2, "Igen, köszönöm. És te?", "Oui, merci. Et toi ?"))
-                onFinal(utterance("fr", 1, "Très bien. On part vers huit heures pour la gare ?", "Nagyon jól. Nyolc körül indulunk a pályaudvarra?"))
-                onFinal(utterance("hu", 3, "Szerintem jobb lenne fél nyolckor, mert sok a forgalom.",
+                onSentence(utterance("fr", 1, "Bonjour ! Tu as bien dormi ?", "Jó reggelt! Jól aludtál?"))
+                onSentence(utterance("hu", 2, "Igen, köszönöm. És te?", "Oui, merci. Et toi ?"))
+                onSentence(utterance("fr", 1, "Très bien. On part vers huit heures pour la gare ?", "Nagyon jól. Nyolc körül indulunk a pályaudvarra?"))
+                onSentence(utterance("hu", 3, "Szerintem jobb lenne fél nyolckor, mert sok a forgalom.",
                     "Je pense qu'il vaudrait mieux à sept heures et demie, parce qu'il y a beaucoup de circulation."))
-                onFinal(utterance("hu", 2, "Rendben.", "D'accord.", uncertain = true))
-                onPartial(utterance("fr", null, "Et on prend un taxi ou", "És taxit veszünk vagy"))
+                onSentence(utterance("hu", 2, "Rendben.", "D'accord.", uncertain = true))
+                onBusy(true)
             }
             shoot("4-chat")
 

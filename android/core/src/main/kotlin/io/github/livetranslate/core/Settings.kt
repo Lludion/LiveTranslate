@@ -15,17 +15,15 @@ data class Settings(
     val maxSpeech: Double = 12.0,
     /** Sound kept from before the voice was noticed, so that first syllables are not lost. */
     val preRoll: Double = 0.3,
-    /** Time between previews of the sentence being spoken; 0 = no previews. */
-    val previewEvery: Double = 1.0,
     /** Certainty about the language below which the speaker's usual language is used. */
     val languageSure: Double = 0.8,
-    /** Whisper: speech shorter than this is taken to be in the speaker's usual language. */
-    val trustEar: Double = 1.5,
-    /** Whisper: silence added after a sentence. It needs some, but the more there is, the slower it gets. */
-    val whisperSilence: Double = 10.0,
+    /** Alternatives compared while recognising Hungarian. */
+    val speechBeams: Int = 5,
+    /** Characters of this person's previous sentence given to the Hungarian model as context. */
+    val contextLength: Int = 0,
     /** How repetitive a text may be before it is dropped as a recognition loop. */
     val maxRepetition: Double = 2.4,
-    /** Sentences compared while translating; previews always use 1. */
+    /** Sentences compared while translating. */
     val translationBeams: Int = 4,
     /** Voice similarity needed to recognise a known speaker. */
     val speakerThreshold: Double = Diarizer.DEFAULT_THRESHOLD,

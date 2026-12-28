@@ -5,11 +5,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class SegmenterTest {
-    private val partials = mutableListOf<Int>()
     private val finals = mutableListOf<Int>()
 
     /** Chunk value = speech probability; sizes are recorded in chunks. */
-    private val segmenter = Segmenter({ it[0] }, {}, { partials += it.size / CHUNK }, { finals += it.size / CHUNK })
+    private val segmenter = Segmenter({ it[0] }, {}, { finals += it.size / CHUNK })
 
     private fun feed(p: Float, chunks: Int) = repeat(chunks) { segmenter.feed(FloatArray(CHUNK) { p }) }
 
@@ -19,7 +18,6 @@ class SegmenterTest {
         feed(0f, 30)
         // 9 chunks of pre-roll (the last one is the first speech chunk) + 69 more + 18 of silence
         assertEquals(listOf(9 + 69 + 18), finals)
-        assertEquals(2, partials.size)
         assertFalse(segmenter.speaking)
     }
 
@@ -40,11 +38,10 @@ class SegmenterTest {
 
     @Test fun settingsApplyWhileListening() {
         feed(1f, 40)
-        segmenter.settings = Settings(pause = 0.2, previewEvery = 0.0)
+        segmenter.settings = Settings(pause = 0.2)
         feed(1f, 60)
         feed(0f, 7)
         assertEquals(1, finals.size)
-        assertEquals(1, partials.size)
     }
 
     @Test fun clickIsIgnored() {

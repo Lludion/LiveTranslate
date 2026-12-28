@@ -1,6 +1,7 @@
 package io.github.livetranslate.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -51,17 +52,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -70,9 +67,7 @@ import io.github.livetranslate.AppViewModel
 import io.github.livetranslate.EngineState
 import io.github.livetranslate.Message
 import io.github.livetranslate.R
-import io.github.livetranslate.SpeechModel
 import io.github.livetranslate.core.Utterance
-import io.github.livetranslate.formatBytes
 
 @Composable
 fun speakerName(vm: AppViewModel, speaker: Int) = vm.names[speaker] ?: stringResource(R.string.speaker_name, speaker)
@@ -95,9 +90,8 @@ fun ChatScreen(vm: AppViewModel, toggleMicrophone: () -> Unit) {
     ) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
             Header(vm)
-            vm.unfinished?.let { DownloadBanner(vm, it) }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (vm.messages.isEmpty() && vm.live == null) Empty(vm) else Conversation(vm)
+                if (vm.messages.isEmpty() && !vm.busy) Empty(vm) else Conversation(vm)
                 SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
             }
             Controls(vm, toggleMicrophone) { showPeople = true }
@@ -149,28 +143,6 @@ private fun Empty(vm: AppViewModel) {
     }
 }
 
-/** Tells that an optional download is running or was interrupted, and leads back to it. */
-@Composable
-private fun DownloadBanner(vm: AppViewModel, model: SpeechModel) {
-    val context = LocalContext.current
-    val running = vm.download.running
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
-            .padding(start = 14.dp, end = 6.dp),
-        Arrangement.SpaceBetween, Alignment.CenterVertically,
-    ) {
-        Text(
-            stringResource(if (running) R.string.download_running else R.string.download_paused,
-                formatBytes(context, vm.download.doneBytes), formatBytes(context, vm.totalBytes(model))),
-            Modifier.weight(1f), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface,
-        )
-        TextButton(onClick = { vm.openSetup(model) }) {
-            Text(stringResource(if (running) R.string.download_open else R.string.download_continue))
-        }
-    }
-}
-
 /** An offset past the end of any bubble, to scroll to its bottom rather than its top. */
 private const val FAR_BELOW = 1_000_000
 
@@ -182,16 +154,16 @@ private fun Conversation(vm: AppViewModel) {
     val dragged by list.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(dragged) { if (dragged) follow = false }
     LaunchedEffect(list) { snapshotFlow { list.canScrollForward }.collect { if (!it) follow = true } }
-    val live = vm.live
-    LaunchedEffect(vm.messages.size, live) {
-        val last = vm.messages.size - 1 + if (live != null) 1 else 0
+    val busy = vm.busy
+    LaunchedEffect(vm.messages.size, busy) {
+        val last = vm.messages.size - 1 + if (busy) 1 else 0
         if (follow && last >= 0) list.animateScrollToItem(last, FAR_BELOW)
     }
     SelectionContainer {
         LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)) {
             items(vm.messages, key = { it.id }) { Bubble(vm, it) }
-            if (live != null) item(key = "live") { LiveBubble(live) }
+            if (busy) item(key = "busy") { BusyBubble() }
         }
     }
 }
@@ -238,25 +210,20 @@ private fun Bubble(vm: AppViewModel, message: Message) {
     }
 }
 
+/** Three dots: somebody is speaking, or their sentence is being written. */
 @Composable
-private fun LiveBubble(u: Utterance) {
-    val accent = MaterialTheme.colorScheme.primary
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Box(Modifier.fillMaxWidth(), contentAlignment = if (u.isRight()) Alignment.CenterEnd else Alignment.CenterStart) {
-        Column(
-            Modifier.bubbleWidth(u)
-                .drawBehind {
-                    drawRoundRect(
-                        accent.copy(alpha = 0.5f), cornerRadius = CornerRadius(20.dp.toPx()),
-                        style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))),
-                    )
-                }
-                .padding(horizontal = 14.dp, vertical = 11.dp),
-        ) {
-            Text(u.translation, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium,
-                fontStyle = FontStyle.Italic, color = muted)
-            HorizontalDivider(Modifier.padding(vertical = 7.dp), color = accent.copy(alpha = 0.2f))
-            Text(u.text, fontSize = 14.5.sp, lineHeight = 20.sp, color = muted)
+private fun BusyBubble() {
+    val phase by rememberInfiniteTransition(label = "busy")
+        .animateFloat(0f, 3f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "busy")
+    val label = stringResource(R.string.busy)
+    Row(
+        Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(20.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp).semantics { contentDescription = label },
+        Arrangement.spacedBy(6.dp),
+    ) {
+        repeat(3) {
+            val alpha = if (phase.toInt() == it) 1f else 0.35f
+            Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha), CircleShape))
         }
     }
 }
