@@ -3,6 +3,9 @@
 #
 #     pip install -r requirements.txt && ./build.sh out
 #
+# In a hurry or adding one model? Put the published models.json in out/published.json first: only
+# what it does not list is prepared.
+#
 # out/models/   the folder layout used on the phone
 # out/release/  the same files, flat, plus models.json: what gets uploaded to a GitHub release
 set -euo pipefail
@@ -12,7 +15,6 @@ M=$OUT/models
 SHERPA=https://github.com/k2-fsa/sherpa-onnx/releases/download
 PARAKEET=https://huggingface.co/zmakra/sherpa-onnx-parakeet-tdt-0.6b-v3-int8pc/resolve/e0cf043653029d16118db676663f01c715b36dbc
 get() { echo "- $2"; curl -fsSL --retry 5 --retry-all-errors -o "$2" "$1"; }
-
 
 # Files already published (out/published.json, see android-models.yml) are not made again.
 missing() { ! grep -q "\"path\": \"$1" "$OUT/published.json" 2>/dev/null; }
