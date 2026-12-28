@@ -1,4 +1,4 @@
-# Compares speech recognition models (about 10 minutes). Results are at the end of each job's log.
+# Compares speech recognition models, a few minutes per model. Results are at the end of each job's log.
 name: Speech comparison
 on:
   workflow_dispatch:
@@ -7,14 +7,21 @@ on:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [hu-base, hu-base-half, hu-small, hu-small-half, hu-turbo-tuned, hu-turbo-tuned-half, hu-turbo, hu-parakeet,
+                fr-turbo, fr-turbo-half, fr-cohere-nano, fr-fastconformer, fr-parakeet]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -q numpy soundfile huggingface_hub sherpa-onnx==2.0.4 faster-whisper pywhispercpp
-      - run: |
-          for model in whisper-onnx-500 whisper-onnx-300 whisper-onnx-150; do
-            python android/models/compare.py $model "$RUNNER_TEMP/models" || true
-          done
+      - run: pip install -q numpy soundfile huggingface_hub sherpa-onnx==2.0.4
+      - name: Build whisper.cpp
+        run: |
+          git clone -q --depth 1 https://github.com/ggml-org/whisper.cpp /tmp/whisper.cpp
+          cmake -S /tmp/whisper.cpp -B /tmp/whisper.cpp/build -DCMAKE_BUILD_TYPE=Release > /dev/null
+          cmake --build /tmp/whisper.cpp/build -j 4 --target whisper-cli > /dev/null
+      - run: python android/models/compare.py ${{ matrix.model }}
