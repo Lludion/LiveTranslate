@@ -23,7 +23,7 @@ import java.io.File
 /** All recent phones have four fast cores (or more); the slow ones would only hold them back. */
 private const val THREADS = 4
 
-enum class SpeechModel(val group: ModelGroup) { FAST(ModelGroup.BASE), ACCURATE(ModelGroup.WHISPER) }
+enum class SpeechModel(val group: ModelGroup) { PARAKEET(ModelGroup.BASE), WHISPER(ModelGroup.WHISPER) }
 
 /** NVIDIA Parakeet TDT 0.6B v3. Detects the language by itself and cannot be told which one to use. */
 private class ParakeetRecognizer(folder: File) : Recognizer {
@@ -122,8 +122,8 @@ class LoadedEngine(folder: File, model: SpeechModel, threshold: Double, listener
         vad = vad::compute,
         resetVad = vad::reset,
         recognizer = when (model) {
-            SpeechModel.FAST -> ParakeetRecognizer(File(folder, "parakeet"))
-            SpeechModel.ACCURATE -> WhisperRecognizer(File(folder, "whisper"))
+            SpeechModel.PARAKEET -> ParakeetRecognizer(File(folder, "parakeet"))
+            SpeechModel.WHISPER -> WhisperRecognizer(File(folder, "whisper"))
         },
         translator = OpusPair(folder),
         diarizer = Diarizer(::embed, threshold),

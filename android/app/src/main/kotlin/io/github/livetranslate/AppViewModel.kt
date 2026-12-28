@@ -65,7 +65,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var listening by mutableStateOf(false)
         private set
     var speechModel by mutableStateOf(
-        prefs.getString(PREF_MODEL, null)?.let { name -> SpeechModel.entries.find { it.name == name } } ?: SpeechModel.FAST,
+        prefs.getString(PREF_MODEL, null)?.let { name -> SpeechModel.entries.find { it.name == name } } ?: SpeechModel.PARAKEET,
     )
         private set
     var threshold by mutableDoubleStateOf(prefs.getFloat(PREF_THRESHOLD, Diarizer.DEFAULT_THRESHOLD.toFloat()).toDouble())
@@ -115,7 +115,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Loading starts here: everything above must be initialised first.
     init {
         if (store.isInstalled(ModelGroup.BASE)) {
-            if (!store.isInstalled(speechModel.group)) speechModel = SpeechModel.FAST
+            if (!store.isInstalled(speechModel.group)) speechModel = SpeechModel.PARAKEET
             enterChat()
         } else {
             openSetup(ModelGroup.BASE)
@@ -168,7 +168,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             download = Download(store.downloadedBytes(group), error = error)
             if (error == null) {
                 prefs.edit { remove(PREF_NETWORK_KEPT) }
-                if (group == ModelGroup.WHISPER) saveModel(SpeechModel.ACCURATE)
+                if (group == ModelGroup.WHISPER) saveModel(SpeechModel.WHISPER)
                 enterChat()
             }
         }

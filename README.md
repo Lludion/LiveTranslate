@@ -11,10 +11,16 @@ each person gets their own colour, the translation is shown large and the origin
 - Modes: FR ⇄ HU (auto-detected), any language → Magyar, any language → Français.
 - People panel: rename speakers, merge two speakers who are the same person, adjust voice matching.
 
-The desktop app (`desktop/`) works today on Windows with an NVIDIA GPU. An iPhone version is
+This is a fork of [Daetheys/LiveTranslate](https://github.com/Daetheys/LiveTranslate) that adds an
+**Android app** (`android/`): French ⇄ Hungarian, no Google services, no internet once the models are
+downloaded. **[Install it and read more](docs/ANDROID.md)**.
+
+<img src="docs/android-4-chat.jpg" alt="LiveTranslate on Android" width="300">
+
+The original desktop app (`desktop/`) runs on Windows with an NVIDIA GPU. An iPhone version is only
 planned: see [docs/IOS_PORT.md](docs/IOS_PORT.md).
 
-## Run it (Windows + NVIDIA GPU)
+## Run the desktop app (Windows + NVIDIA GPU)
 
 ```powershell
 cd desktop
@@ -25,7 +31,7 @@ cd desktop
 Press the microphone button (or Space) and talk. If the wrong microphone is used:
 `run.cmd --list-devices`, then `run.cmd --input-device <number>`.
 
-## Run it (macOS, Apple Silicon): untested
+## Run the desktop app (macOS, Apple Silicon): untested
 
 ```bash
 cd desktop && ./setup.sh && ./run.sh

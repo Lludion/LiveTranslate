@@ -156,8 +156,8 @@ fun SettingsSheet(vm: AppViewModel, openAppSettings: () -> Unit, onClose: () -> 
         Heading(stringResource(R.string.engine))
         for (model in SpeechModel.entries) {
             val (title, text) = when (model) {
-                SpeechModel.FAST -> R.string.engine_fast to stringResource(R.string.engine_fast_text)
-                SpeechModel.ACCURATE -> R.string.engine_accurate to stringResource(R.string.engine_accurate_text)
+                SpeechModel.PARAKEET -> R.string.engine_parakeet to stringResource(R.string.engine_parakeet_text)
+                SpeechModel.WHISPER -> R.string.engine_whisper to stringResource(R.string.engine_whisper_text)
             }
             val size = formatBytes(context, vm.totalBytes(ModelGroup.WHISPER))
             val shape = RoundedCornerShape(14.dp)
@@ -174,7 +174,7 @@ fun SettingsSheet(vm: AppViewModel, openAppSettings: () -> Unit, onClose: () -> 
                 RadioButton(vm.speechModel == model, onClick = null)
                 Column {
                     Text(stringResource(title), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                    Hint(if (vm.isInstalled(model)) text else stringResource(R.string.engine_download, text.trimEnd('.'), size))
+                    Hint(if (vm.isInstalled(model)) text else stringResource(R.string.engine_download, text, size))
                 }
             }
         }

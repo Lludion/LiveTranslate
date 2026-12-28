@@ -25,9 +25,9 @@ import java.util.concurrent.TimeUnit
 class PipelineTest {
     private val folder = File("/data/local/tmp/models")
 
-    @Test fun fastModel() = run(SpeechModel.FAST)
+    @Test fun parakeet() = run(SpeechModel.PARAKEET)
 
-    @Test fun accurateModel() = run(SpeechModel.ACCURATE)
+    @Test fun whisper() = run(SpeechModel.WHISPER)
 
     private fun run(model: SpeechModel) {
         assumeTrue("no models on this device", File(folder, "fr.wav").canRead())
