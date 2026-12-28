@@ -112,7 +112,14 @@ def load_sets():
     return sets
 
 
-sets = load_sets()
+import pickle  # noqa: E402  (cutting takes much longer than the comparison: do it once for all models)
+
+CUT = "/tmp/phrases.pickle"
+if os.path.exists(CUT):
+    sets, primer = pickle.load(open(CUT, "rb"))
+else:
+    sets = load_sets()
+    pickle.dump((sets, primer), open(CUT, "wb"))
 
 
 def fetch(asset, path):

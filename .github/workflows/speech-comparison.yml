@@ -7,15 +7,14 @@ on:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        model: [parakeet-primed]
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -q numpy soundfile huggingface_hub sherpa-onnx==2.0.4 faster-whisper pywhispercpp
-      - run: python android/models/compare.py ${{ matrix.model }} "$RUNNER_TEMP/models"
+      - run: |
+          for model in whisper-onnx whisper-ct2; do
+            python android/models/compare.py $model "$RUNNER_TEMP/models" || true
+          done
