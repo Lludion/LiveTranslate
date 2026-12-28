@@ -70,28 +70,31 @@ def noisy(pairs):
         wet = np.convolve(audio, echo)[: len(audio)]
         spectrum = np.fft.rfft(rng.standard_normal(len(wet)))
         noise = np.fft.irfft(spectrum / np.sqrt(np.arange(len(spectrum)) + 20), len(wet))
-        noise *= np.sqrt((wet ** 2).mean() / (noise ** 2).mean()) * 10 ** (-12 / 20)  # 12 dB
+        noise *= np.sqrt((wet ** 2).mean() / (noise ** 2).mean()) * 10 ** (-18 / 20)  # 18 dB
         mix = wet + noise
         out.append(((mix / np.abs(mix).max() * 0.1).astype(np.float32), t))
     return out
 
 
 def phrases(pairs, lang, model):
-    """Cuts sentences into phrases of 3 to 6 words at their longest pauses, as in a conversation."""
+    """The parts between natural pauses, 1 to 8 words long: what the app gets in a conversation."""
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
     out = []
     for audio, text in pairs:
         ref = words(text)
         found = [w for s in model.transcribe(audio, language=lang, word_timestamps=True)[0] for w in s.words]
         if len(found) != len(ref):  # the words cannot be matched with the reference text
             continue
-        i = 0
-        while len(ref) - i >= 3:
-            ends = range(i + 3, min(i + 6, len(ref)) + 1)
-            end = max(ends, key=lambda e: 9 if e == len(ref) else found[e].start - found[e - 1].end)
-            a, b = int(found[i].start * 16000) - 1600, int(found[end - 1].end * 16000) + 1600
-            out.append((np.concatenate([audio[max(0, a):b], np.zeros(8000, np.float32)]), " ".join(ref[i:end])))
-            i = end
-    return out[:45]
+        options = VadOptions(min_silence_duration_ms=220, speech_pad_ms=100, min_speech_duration_ms=250)
+        for part in get_speech_timestamps(audio, options):
+            a, b = part["start"], part["end"]
+            inside = [r for r, w in zip(ref, found) if a <= (w.start + w.end) * 8000 <= b]
+            if 1 <= len(inside) <= 8:
+                out.append((np.concatenate([audio[a:b], np.zeros(6000, np.float32)]), " ".join(inside)))
+    return out[:60]
+
+
+primer = {}
 
 
 def load_sets():
@@ -100,11 +103,12 @@ def load_sets():
     sets = {}
     for lang, fleurs in (("fr", "fr_fr"), ("hu", "hu_hu")):
         base = HF + f"google/fleurs/resolve/main/data/{fleurs}/"
-        read = stream(base + "audio/test.tar.gz", {r[1]: r[2] for r in table(base + "test.tsv")}, 30)
+        primer[lang] = max((c for c, _ in stream(base + "audio/dev.tar.gz", {r[1]: r[2] for r in table(base + "dev.tsv")}, 8)
+                            if len(c) < 7 * 16000), key=len, default=None)
+        read = stream(base + "audio/test.tar.gz", {r[1]: r[2] for r in table(base + "test.tsv")}, 70)
         short = phrases(read, lang, cutter)
         sets[lang, "phrases"] = short
         sets[lang, "phrases, noisy"] = noisy(short)
-        sets[lang, "sentences, noisy"] = noisy(read[:12])
     return sets
 
 
@@ -136,6 +140,23 @@ if name == "parakeet":
     run = onnx(sherpa_onnx.OfflineRecognizer.from_transducer(
         encoder=p["encoder.onnx"], decoder=p["decoder.onnx"], joiner=p["joiner.onnx"], tokens=p["tokens.txt"],
         model_type="nemo_transducer", num_threads=4))
+elif name == "parakeet-primed":
+    # Speech in the wanted language goes first, so that the model settles on it; its text is cut off again.
+    import sherpa_onnx
+    p = {f: fetch(f"parakeet-{f}", f"{folder}/parakeet/{f}")
+         for f in ("encoder.onnx", "encoder.weights", "decoder.onnx", "joiner.onnx", "tokens.txt")}
+    model = sherpa_onnx.OfflineRecognizer.from_transducer(
+        encoder=p["encoder.onnx"], decoder=p["decoder.onnx"], joiner=p["joiner.onnx"], tokens=p["tokens.txt"],
+        model_type="nemo_transducer", num_threads=4)
+    print("primers:", {k: None if v is None else len(v) / 16000 for k, v in primer.items()})
+
+    def run(audio, lang):
+        first = primer[lang] * (np.abs(audio).max() / np.abs(primer[lang]).max())
+        s = model.create_stream()
+        s.accept_waveform(16000, np.concatenate([first, np.zeros(8000, np.float32), audio]))
+        model.decode_stream(s)
+        start = len(first) / 16000 + 0.25
+        return "".join(t for t, at in zip(s.result.tokens, s.result.timestamps) if at >= start).strip()
 elif name == "canary":
     import sherpa_onnx
     p = [hf_hub_download("bnoordhuis/canary-1b-v2-sherpa-onnx-nl-int8", f)
