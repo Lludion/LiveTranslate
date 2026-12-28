@@ -26,3 +26,12 @@ ios/**/Models/
 # Editors
 .vscode/
 .idea/
+
+# Android
+android/.gradle/
+android/.kotlin/
+android/local.properties
+android/app/libs/
+android/app/src/main/assets/models.json
+!android/models/
+android/models/out/
