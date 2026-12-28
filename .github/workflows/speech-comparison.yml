@@ -6,12 +6,12 @@ on:
     paths: ["android/models/compare.py", ".github/workflows/speech-comparison.yml"]
 jobs:
   compare:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        model: [tune-plain]
+        model: [speed]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,7 +21,7 @@ jobs:
       - name: Build whisper.cpp
         run: |
           git clone -q --depth 1 https://github.com/ggml-org/whisper.cpp /tmp/whisper.cpp -b v1.9.6
-          cmake -S /tmp/whisper.cpp -B /tmp/whisper.cpp/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_OPENMP=OFF > /dev/null
+          cmake -S /tmp/whisper.cpp -B /tmp/whisper.cpp/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16 > /dev/null
           cmake --build /tmp/whisper.cpp/build -j 4 --target whisper-cli whisper-quantize > /dev/null
           W=/tmp/whisper.cpp
           g++ -std=c++17 -O2 -I$W/include -I$W/ggml/include android/models/speech_test.cpp -o /tmp/speech_test -Wl,--start-group $(find $W/build -name '*.a') -Wl,--end-group -lpthread -ldl

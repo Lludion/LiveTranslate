@@ -255,6 +255,31 @@ def tune(search):
                   f" | {sum(e == 0 for e in errors) / len(errors):.0%} perfect | {cut} cut short | {work:.2f} s each |", flush=True)
 
 
+def speed():
+    """Time per sentence on an ARM processor, next to the app versions already tried on a Pixel 6."""
+    import sherpa_onnx
+    sets = {lang: {k: [a for a, _ in v][:15] for k, v in recordings(lang).items() if "noisy" not in k} for lang in ("fr", "hu")}
+    folder = "/tmp/sherpa-onnx-whisper-turbo"
+    subprocess.run(f"curl -fsSL https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-turbo.tar.bz2 | tar -xj -C /tmp",
+                   shell=True, check=True)
+    old = onnx(lambda r: r.from_whisper(encoder=f"{folder}/turbo-encoder.int8.onnx", decoder=f"{folder}/turbo-decoder.int8.onnx",
+                                        tokens=f"{folder}/turbo-tokens.txt", language="hu", tail_paddings=1000, num_threads=4))
+    large, small = hf_hub_download(*ggml("turbo")), hf_hub_download(*ggml("small"))
+    q5 = hf_hub_download("sarpba/whisper-hu-large-v3-turbo-finetuned-GGML", "ggml-hu-whisper-large-v3-turbo-finetuned-q5_0.bin")
+    runs = {"parakeet (fast on the phone)": ("hu", parakeet()), "whisper of #8 (too slow)": ("hu", old), "cohere": ("fr", cohere())}
+    for name, m in (("large q8", large), ("large q5", q5), ("small q8", small)):
+        for beams in (1, 5):
+            for margin in (100, 256):
+                runs[f"hungarian {name}, beams {beams}, margin {margin}"] = ("hu", lambda c, m=m, b=beams, g=margin: app(m, "hu", b, g, c))
+    for name, (lang, run) in runs.items():
+        times = []
+        for clips in sets[lang].values():
+            t0 = time.perf_counter()
+            run(clips)
+            times.append((time.perf_counter() - t0) / len(clips))
+        print(f"TABLE | {name} | 5 s sentence {times[0]:.2f} s | 12 s sentence {times[1]:.2f} s |", flush=True)
+
+
 def fastconformer():
     m, t = files("krut42/voice-fastconformer-fr-ctc-int8", "model.int8.onnx", "tokens.txt")
     return onnx(lambda r: r.from_nemo_ctc(model=m, tokens=t, num_threads=4))
@@ -290,6 +315,9 @@ if __name__ == "__main__":
     name = sys.argv[1]
     if name.startswith("ear-"):
         ear(name[4:])
+        sys.exit()
+    if name == "speed":
+        speed()
         sys.exit()
     if name.startswith("tune-"):
         tune(name[5:])
