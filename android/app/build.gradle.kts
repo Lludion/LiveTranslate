@@ -14,7 +14,7 @@ val modelsUrl = "https://github.com/" +
     (System.getenv("MODELS_TAG") ?: "models-v1")
 
 val sherpaVersion = "2.0.4"
-val sherpaSha256 = "" // TODO pin
+val sherpaSha256 = "0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087"
 val sherpaAar = layout.projectDirectory.file("libs/sherpa-onnx-$sherpaVersion.aar").asFile
 val modelList = layout.projectDirectory.file("src/main/assets/models.json").asFile
 
@@ -35,10 +35,9 @@ val fetchFiles by tasks.registering {
             "sherpa-onnx-static-link-onnxruntime-$sherpaVersion.aar", sherpaAar)
         val sha = MessageDigest.getInstance("SHA-256").digest(sherpaAar.readBytes())
             .joinToString("") { "%02x".format(it) }
-        logger.lifecycle("sherpa-onnx SHA-256: $sha")
-        if (sherpaSha256.isNotEmpty() && sha != sherpaSha256) {
+        if (sha != sherpaSha256) {
             sherpaAar.delete()
-            error("sherpa-onnx download does not match the expected checksum")
+            error("sherpa-onnx $sherpaVersion has SHA-256 $sha instead of $sherpaSha256")
         }
         fetch("$modelsUrl/models.json", modelList)
     }
