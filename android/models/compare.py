@@ -153,23 +153,52 @@ def cohere():
                                                    tokens=f"{d}/tokens.txt", language="fr", num_threads=4))
 
 
+def app(model, language, beams, margin, clips, before=None):
+    """The app's own code (speech_test.cpp), all recordings in one go."""
+    os.makedirs("/tmp/f32", exist_ok=True)
+    lines = []
+    for i, audio in enumerate(clips):
+        audio.astype("<f4").tofile(f"/tmp/f32/{i}.f32")
+        lines.append(f"/tmp/f32/{i}.f32\t{before[i] if before else ''}\n")
+    done = subprocess.run(["/tmp/speech_test", model, language, str(beams), str(margin)], input="".join(lines),
+                          capture_output=True, text=True, check=True)
+    return done.stdout.splitlines()
+
+
 def ear(size):
     """How often a small Whisper tells French from Hungarian, when it may only answer one of the two."""
-    from faster_whisper import WhisperModel
-    model = WhisperModel(size, compute_type="int8", cpu_threads=4)
-    for lang in ("fr", "hu"):
-        for kind, pairs in recordings(lang).items():
-            for limit in (99, 1.5):  # whole sentence, and only its first second and a half
-                right = unsure = 0
-                t0 = time.perf_counter()
-                for audio, _ in pairs:
-                    clip = audio[4800:4800 + int(limit * 16000)]
-                    p = dict(model.detect_language(clip)[2])
-                    share = p[lang] / (p["fr"] + p["hu"])
-                    right += share > 0.5
-                    unsure += 0.1 < share < 0.9
-                print(f"TABLE | ear-{size} | {lang} {kind}, {'whole' if limit == 99 else '1.5 s'} | {right}/{len(pairs)} right"
-                      f" | {unsure} unsure | {(time.perf_counter() - t0) / len(pairs):.2f} s each |", flush=True)
+    model = hf_hub_download("ggerganov/whisper.cpp", f"ggml-{size}-q8_0.bin")
+    sets = {lang: recordings(lang) for lang in ("fr", "hu")}
+    for margin in (50, 150, -1):
+        for lang, kinds in sets.items():
+            for kind, pairs in kinds.items():
+                for limit in (99, 1.5):  # whole sentence, and only a second and a half of it
+                    clips = [a[4800:4800 + int(limit * 16000)] for a, _ in pairs]
+                    t0 = time.perf_counter()
+                    p = [float(x) for x in app(model, "which", 1, margin, clips)]
+                    p = [x if lang == "fr" else 1 - x for x in p]
+                    print(f"TABLE | ear-{size} | margin {margin} | {lang} {kind}, {'whole' if limit == 99 else '1.5 s'}"
+                          f" | {sum(x > 0.5 for x in p)}/{len(p)} right | {sum(0.2 < x < 0.8 for x in p)} unsure, "
+                          f"{sum(x < 0.2 for x in p)} surely wrong | {(time.perf_counter() - t0) / len(p):.2f} s each |", flush=True)
+
+
+def tune(search):
+    """What the app's settings change for a Hungarian model."""
+    model = hf_hub_download(*ggml(search))
+    sets = recordings("hu")
+    for beams, margin, context in ((5, 256, 0), (1, 256, 0), (5, 100, 0), (1, 100, 0), (5, 256, 1)):
+        for kind, pairs in sets.items():
+            clips = [a for a, _ in pairs]
+            # An unrelated sentence as context: the worst case, it can only disturb.
+            before = [pairs[i - 1][1] for i in range(len(pairs))] if context else None
+            t0 = time.perf_counter()
+            got = app(model, "hu", beams, margin, clips, before)
+            work = (time.perf_counter() - t0) / len(pairs)
+            errors = [distance(words(t), words(g)) for (_, t), g in zip(pairs, got)]
+            total = sum(len(words(t)) for _, t in pairs)
+            cut = sum(len(words(g)) < 0.6 * len(words(t)) for (_, t), g in zip(pairs, got))
+            print(f"TABLE | {search} beams {beams} margin {margin} context {context} | {kind} | {sum(errors) / total:.1%} wrong"
+                  f" | {sum(e == 0 for e in errors) / len(errors):.0%} perfect | {cut} cut short | {work:.2f} s each |", flush=True)
 
 
 def fastconformer():
@@ -207,6 +236,9 @@ if __name__ == "__main__":
     name = sys.argv[1]
     if name.startswith("ear-"):
         ear(name[4:])
+        sys.exit()
+    if name.startswith("tune-"):
+        tune(name[5:])
         sys.exit()
     lang, load = MODELS[name]
     run = load()
