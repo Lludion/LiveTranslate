@@ -6,7 +6,8 @@ const val SAMPLE_RATE = 16000
 const val CHUNK = 512
 
 /**
- * Cuts a 16 kHz stream into utterances. Same rules and defaults as the desktop Segmenter.
+ * Cuts a 16 kHz stream into utterances, with the same rules as the desktop Segmenter.
+ * [settings] may change at any time.
  * [vad] returns the speech probability of one chunk; it is stateful, [resetVad] clears it.
  */
 class Segmenter(
@@ -14,19 +15,8 @@ class Segmenter(
     private val resetVad: () -> Unit,
     private val onPartial: (FloatArray) -> Unit,
     private val onFinal: (FloatArray) -> Unit,
-    private val threshold: Float = 0.5f,
-    minSilence: Double = 0.6,
-    minSpeech: Double = 0.3,
-    maxSpeech: Double = 12.0,
-    partialEvery: Double = 1.0,
-    preRoll: Double = 0.3,
+    @Volatile var settings: Settings = Settings(),
 ) {
-    private val silenceChunks = chunks(minSilence)
-    private val minSpeechChunks = chunks(minSpeech)
-    private val maxChunks = chunks(maxSpeech)
-    private val partialChunks = chunks(partialEvery)
-    private val preChunks = chunks(preRoll)
-
     private val pre = ArrayDeque<FloatArray>()
     private val buf = ArrayList<FloatArray>()
     private var silence = 0
@@ -38,11 +28,12 @@ class Segmenter(
     private fun chunks(seconds: Double) = (seconds * SAMPLE_RATE / CHUNK).toInt()
 
     fun feed(chunk: FloatArray) {
+        val s = settings
         val p = vad(chunk)
         if (!speaking) {
             pre.addLast(chunk)
-            if (pre.size > preChunks) pre.removeFirst()
-            if (p >= threshold) {
+            while (pre.size > maxOf(1, chunks(s.preRoll))) pre.removeFirst()
+            if (p >= s.voiceThreshold) {
                 speaking = true
                 buf.clear()
                 buf.addAll(pre)
@@ -55,17 +46,17 @@ class Segmenter(
 
         buf += chunk
         sincePartial++
-        silence = if (p < threshold - 0.15f) silence + 1 else 0
+        silence = if (p < s.voiceThreshold - 0.15) silence + 1 else 0
 
-        val ended = silence >= silenceChunks
-        if (ended || buf.size >= maxChunks) {
+        val ended = silence >= chunks(s.pause)
+        if (ended || buf.size >= chunks(s.maxSpeech)) {
             emitFinal()
             // On a forced cut (too long) keep listening to the same speaker.
             if (ended) {
                 speaking = false
                 resetVad()
             }
-        } else if (sincePartial >= partialChunks) {
+        } else if (s.previewEvery > 0 && sincePartial >= chunks(s.previewEvery)) {
             sincePartial = 0
             onPartial(concat())
         }
@@ -80,7 +71,7 @@ class Segmenter(
     }
 
     private fun emitFinal() {
-        if (buf.size - silence >= minSpeechChunks) onFinal(concat())
+        if (buf.size - silence >= chunks(settings.minSpeech)) onFinal(concat())
         buf.clear()
         sincePartial = 0
         silence = 0

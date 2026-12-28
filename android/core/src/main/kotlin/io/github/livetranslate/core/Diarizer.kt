@@ -10,9 +10,10 @@ import kotlin.math.sqrt
  * skew a speaker.
  */
 class Diarizer(
-    private val embed: (FloatArray) -> FloatArray,
+    /** Turns a voice into numbers; replaced when the models are loaded again. */
+    @Volatile var embed: (FloatArray) -> FloatArray,
     @Volatile var threshold: Double = DEFAULT_THRESHOLD,
-    private val minNewSpeaker: Double = 2.0,
+    @Volatile var minNewSpeaker: Double = 2.0,
 ) {
     class Match(val speaker: Int?, val similarity: Double?, val embedding: FloatArray, val reliable: Boolean)
 

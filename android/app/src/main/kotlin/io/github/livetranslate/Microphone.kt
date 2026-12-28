@@ -3,7 +3,6 @@ package io.github.livetranslate
 import android.Manifest
 import android.media.AudioFormat
 import android.media.AudioRecord
-import android.media.MediaRecorder
 import android.os.Process
 import androidx.annotation.RequiresPermission
 import io.github.livetranslate.core.CHUNK
@@ -46,14 +45,14 @@ class Microphone private constructor(
     companion object {
         /** Returns null when the microphone cannot be opened. */
         @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-        fun open(onChunk: (FloatArray) -> Unit, onLost: () -> Unit): Microphone? {
+        fun open(mode: MicMode, onChunk: (FloatArray) -> Unit, onLost: () -> Unit): Microphone? {
             // Room for two seconds, so that nothing is lost when the phone is busy translating.
             val size = maxOf(
                 2 * SAMPLE_RATE * Float.SIZE_BYTES,
                 AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT),
             )
             val record = try {
-                AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE,
+                AudioRecord(mode.source, SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT, size)
             } catch (_: IllegalArgumentException) {
                 return null

@@ -17,8 +17,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-enum class ModelGroup(val id: String) { BASE("base"), WHISPER("whisper") }
-
 sealed class DownloadException(message: String) : Exception(message) {
     class NoSpace(val needed: Long) : DownloadException("no space")
     class Corrupt(file: String) : DownloadException("bad checksum: $file")
@@ -32,7 +30,7 @@ sealed class DownloadException(message: String) : Exception(message) {
  * APK (assets/models.json), so a tampered or damaged download is never used.
  */
 class ModelStore(context: Context) {
-    private class ModelFile(val group: String, val path: String, val asset: String, val bytes: Long, val sha256: String)
+    private class ModelFile(val path: String, val asset: String, val bytes: Long, val sha256: String)
 
     val folder = File(context.filesDir, "models")
 
@@ -41,42 +39,50 @@ class ModelStore(context: Context) {
         val list = JSONObject(json).getJSONArray("files")
         List(list.length()) { i ->
             list.getJSONObject(i).run {
-                ModelFile(getString("group"), getString("path"), getString("asset"), getLong("bytes"), getString("sha256"))
+                ModelFile(getString("path"), getString("asset"), getLong("bytes"), getString("sha256"))
             }
         }
     }
 
-    private fun of(group: ModelGroup) = files.filter { it.group == group.id }
+    /** What [model] needs: its own folders, and the files that every model needs. */
+    private fun of(model: SpeechModel): List<ModelFile> {
+        val others = SpeechModel.entries.flatMap { it.folders } - model.folders.toSet()
+        return files.filter { it.path.substringBefore('/') !in others }
+    }
+
     private fun target(f: ModelFile) = File(folder, f.path)
     private fun part(f: ModelFile) = File(folder, f.path + ".part")
 
     /** A file only gets its final name once its checksum was right. */
     private fun isInstalled(f: ModelFile) = target(f).length() == f.bytes
 
-    fun isInstalled(group: ModelGroup) = of(group).all(::isInstalled)
+    fun isInstalled(model: SpeechModel) = of(model).all(::isInstalled)
 
-    fun totalBytes(group: ModelGroup) = of(group).sumOf { it.bytes }
+    fun totalBytes(model: SpeechModel) = of(model).sumOf { it.bytes }
 
-    fun downloadedBytes(group: ModelGroup) =
-        of(group).sumOf { if (isInstalled(it)) it.bytes else part(it).length().coerceAtMost(it.bytes) }
+    fun downloadedBytes(model: SpeechModel) =
+        of(model).sumOf { if (isInstalled(it)) it.bytes else part(it).length().coerceAtMost(it.bytes) }
+
+    /** Deletes what an unfinished download left behind. */
+    fun discardPartial(model: SpeechModel) = of(model).filter { !isInstalled(it) }.forEach { part(it).delete() }
 
     /**
      * Downloads what is missing, resuming where it stopped. [onProgress] gets the bytes present so
      * far, or null while a finished file is being checked.
      */
-    suspend fun download(group: ModelGroup, onProgress: (Long?) -> Unit) = withContext(Dispatchers.IO) {
-        val needed = totalBytes(group) - downloadedBytes(group)
+    suspend fun download(model: SpeechModel, onProgress: (Long?) -> Unit) = withContext(Dispatchers.IO) {
+        val needed = totalBytes(model) - downloadedBytes(model)
         folder.mkdirs()
         if (folder.usableSpace < needed + SPARE_BYTES) throw DownloadException.NoSpace(needed + SPARE_BYTES)
 
-        for (f in of(group)) {
+        for (f in of(model)) {
             if (isInstalled(f)) continue
             target(f).parentFile?.mkdirs()
             var failures = 0
             while (part(f).length() != f.bytes) {
                 val before = part(f).length()
                 try {
-                    fetch(f) { onProgress(downloadedBytes(group)) }
+                    fetch(f) { onProgress(downloadedBytes(model)) }
                 } catch (e: IOException) {
                     currentCoroutineContext().ensureActive()
                     if (part(f).length() > before) failures = 0

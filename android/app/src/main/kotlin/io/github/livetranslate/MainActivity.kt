@@ -21,6 +21,7 @@ import io.github.livetranslate.ui.ChatScreen
 import io.github.livetranslate.ui.KeepScreenOn
 import io.github.livetranslate.ui.LiveTranslateTheme
 import io.github.livetranslate.ui.LockNetworkScreen
+import io.github.livetranslate.ui.SettingsScreen
 import io.github.livetranslate.ui.SetupScreen
 
 class MainActivity : ComponentActivity() {
@@ -58,9 +59,10 @@ class MainActivity : ComponentActivity() {
                 if (vm.listening || vm.download.running) KeepScreenOn()
 
                 when (val screen = vm.screen) {
-                    is Screen.Setup -> SetupScreen(vm, screen.group, ::openAppSettings)
+                    is Screen.Setup -> SetupScreen(vm, screen.model, ::openAppSettings)
                     Screen.LockNetwork -> LockNetworkScreen(vm, ::openAppSettings)
-                    Screen.Chat -> ChatScreen(vm, ::toggleMicrophone, ::openAppSettings)
+                    Screen.Chat -> ChatScreen(vm, ::toggleMicrophone)
+                    Screen.Settings -> SettingsScreen(vm, ::openAppSettings)
                 }
             }
         }

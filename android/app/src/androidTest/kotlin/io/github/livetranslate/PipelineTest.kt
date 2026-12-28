@@ -2,7 +2,9 @@ package io.github.livetranslate
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.livetranslate.core.CHUNK
+import io.github.livetranslate.core.Diarizer
 import io.github.livetranslate.core.EngineListener
+import io.github.livetranslate.core.Settings
 import io.github.livetranslate.core.Utterance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -38,7 +40,7 @@ class PipelineTest {
             override fun onFinal(utterance: Utterance?) { events.put(utterance ?: "dropped") }
             override fun onError(error: Throwable) { events.put(error) }
         }
-        LoadedEngine(folder, model, 0.7, listener).use { loaded ->
+        LoadedEngine(folder, model, Diarizer({ error("replaced") }), Settings(), listener).use { loaded ->
             for (lang in listOf("fr", "hu")) {
                 val audio = readWav(File(folder, "$lang.wav"))
                 for (i in 0..audio.size - CHUNK step CHUNK) loaded.engine.feed(audio.copyOfRange(i, i + CHUNK))

@@ -25,7 +25,7 @@ class EngineTest {
         override fun close() = Unit
     }
     private val translator = object : Translator {
-        override fun translate(text: String, src: String, tgt: String, final: Boolean) = "[$src-$tgt] $text"
+        override fun translate(text: String, src: String, tgt: String, beams: Int) = "[$src-$tgt] $text"
         override fun close() = Unit
     }
     private val listener = object : EngineListener {

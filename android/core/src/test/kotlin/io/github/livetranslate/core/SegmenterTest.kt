@@ -38,6 +38,15 @@ class SegmenterTest {
         assertEquals(2, finals.size)
     }
 
+    @Test fun settingsApplyWhileListening() {
+        feed(1f, 40)
+        segmenter.settings = Settings(pause = 0.2, previewEvery = 0.0)
+        feed(1f, 60)
+        feed(0f, 7)
+        assertEquals(1, finals.size)
+        assertEquals(1, partials.size)
+    }
+
     @Test fun clickIsIgnored() {
         segmenter.feed(FloatArray(CHUNK) { 1f })
         feed(0f, 40)

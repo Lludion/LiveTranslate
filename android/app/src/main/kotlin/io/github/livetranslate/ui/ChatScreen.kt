@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,12 +42,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,16 +70,16 @@ import io.github.livetranslate.AppViewModel
 import io.github.livetranslate.EngineState
 import io.github.livetranslate.Message
 import io.github.livetranslate.R
+import io.github.livetranslate.SpeechModel
 import io.github.livetranslate.core.Utterance
-
-private enum class OpenSheet { PEOPLE, SETTINGS }
+import io.github.livetranslate.formatBytes
 
 @Composable
 fun speakerName(vm: AppViewModel, speaker: Int) = vm.names[speaker] ?: stringResource(R.string.speaker_name, speaker)
 
 @Composable
-fun ChatScreen(vm: AppViewModel, toggleMicrophone: () -> Unit, openAppSettings: () -> Unit) {
-    var sheet by rememberSaveable { mutableStateOf<OpenSheet?>(null) }
+fun ChatScreen(vm: AppViewModel, toggleMicrophone: () -> Unit) {
+    var showPeople by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val notice = vm.notice?.string()
     LaunchedEffect(notice) {
@@ -92,24 +94,21 @@ fun ChatScreen(vm: AppViewModel, toggleMicrophone: () -> Unit, openAppSettings: 
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
-            Header(vm) { sheet = OpenSheet.SETTINGS }
+            Header(vm)
+            vm.unfinished?.let { DownloadBanner(vm, it) }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (vm.messages.isEmpty() && vm.live == null) Empty(vm) else Conversation(vm)
                 SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
             }
-            Controls(vm, toggleMicrophone) { sheet = OpenSheet.PEOPLE }
+            Controls(vm, toggleMicrophone) { showPeople = true }
         }
     }
 
-    when (sheet) {
-        OpenSheet.PEOPLE -> PeopleSheet(vm) { sheet = null }
-        OpenSheet.SETTINGS -> SettingsSheet(vm, openAppSettings) { sheet = null }
-        null -> Unit
-    }
+    if (showPeople) PeopleSheet(vm) { showPeople = false }
 }
 
 @Composable
-private fun Header(vm: AppViewModel, openSettings: () -> Unit) {
+private fun Header(vm: AppViewModel) {
     Row(
         Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 8.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
@@ -130,7 +129,7 @@ private fun Header(vm: AppViewModel, openSettings: () -> Unit) {
                 Text(stringResource(label), fontSize = 13.sp, color = muted)
             }
         }
-        RoundButton(R.drawable.ic_settings, stringResource(R.string.settings), openSettings, plain = true)
+        RoundButton(R.drawable.ic_settings, stringResource(R.string.settings), vm::openSettings, plain = true)
     }
 }
 
@@ -150,20 +149,43 @@ private fun Empty(vm: AppViewModel) {
     }
 }
 
+/** Tells that an optional download is running or was interrupted, and leads back to it. */
+@Composable
+private fun DownloadBanner(vm: AppViewModel, model: SpeechModel) {
+    val context = LocalContext.current
+    val running = vm.download.running
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
+            .padding(start = 14.dp, end = 6.dp),
+        Arrangement.SpaceBetween, Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(if (running) R.string.download_running else R.string.download_paused,
+                formatBytes(context, vm.download.doneBytes), formatBytes(context, vm.totalBytes(model))),
+            Modifier.weight(1f), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface,
+        )
+        TextButton(onClick = { vm.openSetup(model) }) {
+            Text(stringResource(if (running) R.string.download_open else R.string.download_continue))
+        }
+    }
+}
+
+/** An offset past the end of any bubble, to scroll to its bottom rather than its top. */
+private const val FAR_BELOW = 1_000_000
+
 @Composable
 private fun Conversation(vm: AppViewModel) {
     val list = rememberLazyListState()
-    // Follow the conversation, unless the user has scrolled up to read.
-    val atEnd by remember {
-        derivedStateOf {
-            val info = list.layoutInfo
-            (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 2
-        }
-    }
+    // Follow the conversation, until the user scrolls up to read; reaching the end follows again.
+    var follow by remember { mutableStateOf(true) }
+    val dragged by list.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(dragged) { if (dragged) follow = false }
+    LaunchedEffect(list) { snapshotFlow { list.canScrollForward }.collect { if (!it) follow = true } }
     val live = vm.live
     LaunchedEffect(vm.messages.size, live) {
         val last = vm.messages.size - 1 + if (live != null) 1 else 0
-        if (atEnd && last >= 0) list.animateScrollToItem(last, Int.MAX_VALUE / 2)
+        if (follow && last >= 0) list.animateScrollToItem(last, FAR_BELOW)
     }
     SelectionContainer {
         LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(horizontal = 14.dp, vertical = 10.dp),

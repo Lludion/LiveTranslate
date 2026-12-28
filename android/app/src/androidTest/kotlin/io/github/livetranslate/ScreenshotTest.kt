@@ -51,6 +51,9 @@ class ScreenshotTest {
                 onPartial(utterance("fr", null, "Et on prend un taxi ou", "És taxit veszünk vagy"))
             }
             shoot("4-chat")
+
+            scenario.onActivity { vm.openSettings() }
+            shoot("5-settings")
         }
     }
 }

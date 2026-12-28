@@ -14,7 +14,7 @@ interface Recognizer : AutoCloseable {
 }
 
 interface Translator : AutoCloseable {
-    fun translate(text: String, src: String, tgt: String, final: Boolean): String
+    fun translate(text: String, src: String, tgt: String, beams: Int): String
 }
 
 data class Utterance(
@@ -52,6 +52,7 @@ class Engine(
     private val translator: Translator,
     val diarizer: Diarizer,
     private val listener: EngineListener,
+    settings: Settings = Settings(),
 ) : AutoCloseable {
     private class Job(val audio: FloatArray, val final: Boolean, val conversation: Int)
 
@@ -65,6 +66,23 @@ class Engine(
         onPartial = { jobs.put(Job(it, false, conversation)) },
         onFinal = { jobs.put(Job(it, true, conversation)) },
     )
+
+    /** Can be changed while listening. */
+    @Volatile var settings: Settings = settings
+        set(value) {
+            field = value
+            applySettings()
+        }
+
+    init {
+        applySettings()
+    }
+
+    private fun applySettings() {
+        segmenter.settings = settings
+        diarizer.threshold = settings.speakerThreshold
+        diarizer.minNewSpeaker = settings.newSpeaker
+    }
 
     private val worker = thread(name = "translate") {
         try {
@@ -107,7 +125,7 @@ class Engine(
         // Short phrases are ambiguous; a known speaker's usual language is a better guess.
         var fromSpeaker = false
         val usual = match?.let { diarizer.usualLang(it.speaker) }
-        if (usual != null && usual != lang && probs.getValue(lang) < LANG_SURE) {
+        if (usual != null && usual != lang && probs.getValue(lang) < settings.languageSure) {
             lang = usual
             fromSpeaker = true
             if (recognizer.canForceLanguage) {
@@ -118,19 +136,19 @@ class Engine(
         }
 
         val tgt = if (lang == "fr") "hu" else "fr"
-        val translation = translator.translate(text, lang, tgt, job.final)
+        val translation = translator.translate(text, lang, tgt, beams = if (job.final) settings.translationBeams else 1)
         if (job.conversation != conversation) return // cleared meanwhile
         emit(job, Utterance(
             src = lang, tgt = tgt, text = text, translation = translation,
             speaker = match?.let { diarizer.commit(it, lang) },
-            uncertain = fromSpeaker || probs.getValue(lang) < LANG_SURE,
+            uncertain = fromSpeaker || probs.getValue(lang) < settings.languageSure,
             latencySeconds = (System.nanoTime() - t0) / 1e9,
         ))
     }
 
     private fun isNoise(text: String) =
         (if (recognizer.hallucinates) TextFix.isHallucination(text) else TextFix.isEmpty(text)) ||
-            TextFix.compressionRatio(text) > TextFix.COMPRESSION_MAX
+            TextFix.compressionRatio(text) > settings.maxRepetition
 
     private fun emit(job: Job, utterance: Utterance?) {
         if (closed || job.conversation != conversation) return
@@ -144,10 +162,5 @@ class Engine(
         worker.join()
         recognizer.close()
         translator.close()
-    }
-
-    companion object {
-        /** Below this, the language is a guess (same value as the desktop app). */
-        const val LANG_SURE = 0.8
     }
 }
