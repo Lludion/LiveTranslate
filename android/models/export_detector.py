@@ -36,7 +36,8 @@ class Detector(nn.Module):
     def __init__(self, model):
         super().__init__()
         stft, mel = model.mods.compute_features.compute_STFT, model.mods.compute_features.compute_fbanks
-        self.hop, self.amin, self.top_db = stft.hop_length, mel.amin, mel.top_db
+        self.hop, self.pad = stft.hop_length, stft.n_fft // 2
+        self.amin, self.top_db = mel.amin, mel.top_db
         n, bins = stft.n_fft, stft.n_fft // 2 + 1
         assert stft.win_length == n and stft.center and stft.pad_mode == "constant"
         angle = 2 * np.pi * np.outer(np.arange(bins), np.arange(n)) / n
@@ -51,7 +52,7 @@ class Detector(nn.Module):
         self.fr, self.hu = labels.index("fr"), labels.index("hu")
 
     def forward(self, audio):
-        re, im = nn.functional.conv1d(audio[:, None], self.waves, stride=self.hop, padding=self.waves.shape[2] // 2).chunk(2, 1)
+        re, im = nn.functional.conv1d(audio[:, None], self.waves, stride=self.hop, padding=self.pad).chunk(2, 1)
         x = 10 * torch.log10(((re ** 2 + im ** 2).transpose(1, 2) @ self.mel).clamp(min=self.amin))
         x = torch.maximum(x, x.amax((1, 2), keepdim=True) - self.top_db)
         x = x - x.mean(1, keepdim=True)
