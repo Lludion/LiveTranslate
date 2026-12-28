@@ -68,6 +68,8 @@ android {
             // For the emulator on a PC: ./gradlew … -Pemulator
             if (project.hasProperty("emulator")) abiFilters += "x86_64"
         }
+        // Unoptimised, speech recognition would be dozens of times slower, even in the debug app used for tests.
+        externalNativeBuild { cmake { arguments += "-DCMAKE_BUILD_TYPE=Release" } }
         buildConfigField("String", "MODELS_URL", "\"$modelsUrl\"")
     }
 

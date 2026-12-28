@@ -37,6 +37,13 @@ jobs:
           fi
           ./gradlew :core:test :app:lintRelease :app:assembleRelease --stacktrace
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/DaelluTranslate.apk"
+      - name: Check that speech recognition uses the fast ARM instructions
+        run: |
+          unzip -o -q -j "$RUNNER_TEMP/DaelluTranslate.apk" lib/arm64-v8a/libdaellu.so -d "$RUNNER_TEMP"
+          objdump=$(find "$ANDROID_HOME/ndk" -name llvm-objdump | head -1)
+          count=$("$objdump" -d "$RUNNER_TEMP/libdaellu.so" | grep -cE "[[:space:]](sdot|udot)[[:space:]]")
+          echo "RESULT dot product instructions: $count, size $(stat -c %s "$RUNNER_TEMP/libdaellu.so")"
+          test "$count" -gt 50
       - uses: actions/upload-artifact@v4
         with:
           name: DaelluTranslate-apk

@@ -16,6 +16,8 @@ set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     # Without these instructions Whisper is several times slower. Phones have had them since about 2018.
     set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod+fp16" CACHE STRING "" FORCE)
+elseif(ANDROID_ABI STREQUAL "x86_64")
+    set(GGML_SSE42 ON CACHE BOOL "" FORCE) # the emulator
 endif()
 FetchContent_MakeAvailable(whisper)
 
