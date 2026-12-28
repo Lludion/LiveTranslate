@@ -12,8 +12,8 @@ import com.k2fsa.sherpa.onnx.VadModelConfig
 import io.github.livetranslate.core.Diarizer
 import io.github.livetranslate.core.Engine
 import io.github.livetranslate.core.EngineListener
-import io.github.livetranslate.core.LanguageDetector
 import io.github.livetranslate.core.OpusTranslator
+import io.github.livetranslate.core.OrtDetector
 import io.github.livetranslate.core.OrtMarian
 import io.github.livetranslate.core.Recognizer
 import io.github.livetranslate.core.SAMPLE_RATE
@@ -23,15 +23,6 @@ import java.io.File
 
 /** All recent phones have four fast cores (or more); the slow ones would only hold them back. */
 private const val THREADS = 4
-
-/** Whisper base, only asked "French or Hungarian?". */
-private class EarDetector(file: File) : LanguageDetector {
-    private val whisper = WhisperCpp(file, THREADS)
-
-    override fun detect(audio: FloatArray) = whisper.languages(audio, listOf("fr", "hu"))
-
-    override fun close() = whisper.close()
-}
 
 /** Cohere Transcribe 2 Nano, told to write French. It has no way to use context. */
 private class FrenchModel(folder: File) {
@@ -105,7 +96,7 @@ class LoadedEngine(
     private val engine = Engine(
         vad = vad::compute,
         resetVad = vad::reset,
-        detector = EarDetector(File(folder, "detector/model.bin")),
+        detector = OrtDetector(File(folder, "detector/model.onnx"), THREADS),
         recognizer = TwoModels(folder),
         translator = OpusPair(folder),
         diarizer = diarizer.also { it.embed = ::embed },

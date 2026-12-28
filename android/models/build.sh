@@ -43,9 +43,8 @@ get "$SHERPA/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-c
 fi
 
 if missing detector/; then
-echo "French or Hungarian? Whisper base"
-mkdir -p "$M/detector"
-get "$HF/ggerganov/whisper.cpp/resolve/main/ggml-base-q8_0.bin" "$M/detector/model.bin"
+echo "French or Hungarian? ECAPA-TDNN"
+python export_detector.py "$M/detector"
 fi
 
 if missing cohere/; then
@@ -53,12 +52,6 @@ echo "French speech: Cohere Transcribe 2 Nano int8"
 mkdir -p "$M/cohere"
 hf download Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int8 --include "*.onnx*" tokens.txt --local-dir "$OUT/cohere"
 mv "$OUT"/cohere/*.onnx* "$OUT/cohere/tokens.txt" "$M/cohere/"
-fi
-
-if missing whisper-hu/; then
-echo "Hungarian speech: Whisper small, trained further on Hungarian"
-mkdir -p "$M/whisper-hu"
-get "$HF/sarpba/whisper-hu-small-finetuned-GGML/resolve/main/ggml-whisper-hu-small-finetuned-q8_0.bin" "$M/whisper-hu/model.bin"
 fi
 
 python manifest.py "$OUT"

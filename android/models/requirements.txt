@@ -4,6 +4,9 @@ torch==2.8.0
 transformers==5.27.1
 onnx==1.24.0
 onnxruntime==1.32.0
+speechbrain
+torchaudio==2.8.0
+requests
 sentencepiece==0.2.3
 sacremoses
 numpy

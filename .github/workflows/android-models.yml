@@ -22,7 +22,7 @@ jobs:
           python-version: "3.12"
       - name: Install converters
         run: |
-          pip install "$(grep ^torch== android/models/requirements.txt)" --index-url https://download.pytorch.org/whl/cpu
+          grep ^torch android/models/requirements.txt | xargs pip install --index-url https://download.pytorch.org/whl/cpu
           pip install -r android/models/requirements.txt
       - name: Build what is missing
         run: |

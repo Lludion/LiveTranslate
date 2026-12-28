@@ -2,7 +2,7 @@ Model files for DaelluTranslate, the Android app. The app downloads them once, c
 
 | Files | Model | Author | Licence | Changes |
 |---|---|---|---|---|
-| `detector-*` | [Whisper base](https://huggingface.co/openai/whisper-base) | OpenAI | MIT | GGML q8 by [ggerganov](https://huggingface.co/ggerganov/whisper.cpp) |
+| `detector-*` | [ECAPA-TDNN, VoxLingua107](https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa) | SpeechBrain | Apache-2.0 | converted to ONNX by `android/models/export_detector.py`, keeping only French and Hungarian |
 | `cohere-*` | [Cohere Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) | Cohere | Apache-2.0 | [ONNX int8](https://huggingface.co/Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int8) by Sporer |
 | `whisper-hu-*` | [whisper-hu-small-finetuned](https://huggingface.co/sarpba/whisper-hu-small-finetuned) | sarpba, from OpenAI's Whisper small | Apache-2.0 / MIT | [GGML q8](https://huggingface.co/sarpba/whisper-hu-small-finetuned-GGML) by sarpba |
 | `parakeet-*` | [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) | NVIDIA | CC-BY-4.0 | ONNX export by k2-fsa, [per-channel int8](https://huggingface.co/zmakra/sherpa-onnx-parakeet-tdt-0.6b-v3-int8pc) by zmakra |

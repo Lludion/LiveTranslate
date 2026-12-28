@@ -46,18 +46,4 @@ JNIEXPORT jbyteArray JNICALL Java_io_github_livetranslate_WhisperCpp_transcribe(
     return result;
 }
 
-// One probability per language, or null when whisper.cpp failed.
-JNIEXPORT jfloatArray JNICALL Java_io_github_livetranslate_WhisperCpp_languages(
-    JNIEnv *env, jobject, jlong handle, jfloatArray audio, jobjectArray candidates, jint steps, jint threads) {
-    std::vector<std::string> codes;
-    for (jsize i = 0; i < env->GetArrayLength(candidates); ++i) {
-        codes.push_back(text(env, static_cast<jbyteArray>(env->GetObjectArrayElement(candidates, i))));
-    }
-    const std::vector<float> out = speech::languages(context(handle), samples(env, audio), codes, steps, threads);
-    if (out.empty()) return nullptr;
-    jfloatArray result = env->NewFloatArray(static_cast<jsize>(out.size()));
-    env->SetFloatArrayRegion(result, 0, static_cast<jsize>(out.size()), out.data());
-    return result;
-}
-
 }  // extern "C"
