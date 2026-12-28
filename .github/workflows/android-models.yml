@@ -1,11 +1,11 @@
-# Prepares the model files once and publishes them as the "models-v1" release of this repository,
+# Prepares the model files that are not published yet and adds them to the "models-v1" release of this repository,
 # which is where the app downloads them from. Runs when android/models/ changes, or by hand.
 # Changing a model? Raise MODELS_TAG here and in android.yml, so that installed apps keep working.
 name: Android models
 on:
   workflow_dispatch:
   push:
-    paths: ["android/models/**", "!android/models/compare.py", ".github/workflows/android-models.yml"]
+    paths: ["android/models/**", "!android/models/compare.py", "!android/models/fetch_release.py", ".github/workflows/android-models.yml"]
 env:
   MODELS_TAG: models-v1
 jobs:
@@ -23,8 +23,12 @@ jobs:
         run: |
           pip install "$(grep ^torch== android/models/requirements.txt)" --index-url https://download.pytorch.org/whl/cpu
           pip install -r android/models/requirements.txt
-      - name: Build
-        run: android/models/build.sh "$RUNNER_TEMP/out"
+      - name: Build what is missing
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          curl -fsSL -o "$RUNNER_TEMP/out/published.json" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$MODELS_TAG/models.json" || echo "Nothing published yet"
+          android/models/build.sh "$RUNNER_TEMP/out"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -40,11 +44,8 @@ jobs:
           if ! gh release view "$MODELS_TAG" >/dev/null 2>&1; then
             gh release create "$MODELS_TAG" --latest=false --title "Models for the Android app" --notes-file android/models/NOTICE.md
           fi
+          gh release edit "$MODELS_TAG" --notes-file "$GITHUB_WORKSPACE/android/models/NOTICE.md"
           # models.json goes last: its presence means that everything else is there.
           cd "$RUNNER_TEMP/out/release"
-          ls | grep -v '^models.json$' | xargs gh release upload "$MODELS_TAG" --clobber
+          ls | grep -v '^models.json$' | xargs -r gh release upload "$MODELS_TAG" --clobber
           gh release upload "$MODELS_TAG" models.json --clobber
-      - name: Measure speech recognition
-        continue-on-error: true
-        run: |
-          python android/models/evaluate.py "$RUNNER_TEMP/out/models" 60 | tee -a "$GITHUB_STEP_SUMMARY"
