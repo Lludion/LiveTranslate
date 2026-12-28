@@ -166,25 +166,79 @@ def app(model, language, beams, margin, clips, before=None):
 
 
 def ear(size):
-    """How often a small Whisper tells French from Hungarian, when it may only answer one of the two."""
-    model = hf_hub_download("ggerganov/whisper.cpp", f"ggml-{size}-q8_0.bin")
+    """How often a model tells French from Hungarian, when it may only answer one of the two."""
+    if size == "ecapa":
+        import torch
+        from speechbrain.inference.classifiers import EncoderClassifier
+        torch.set_num_threads(4)
+        m = EncoderClassifier.from_hparams("speechbrain/lang-id-voxlingua107-ecapa", savedir="/tmp/ecapa")
+        names = [m.hparams.label_encoder.ind2lab[i].split(":")[0] for i in range(107)]
+        fr, hu = names.index("fr"), names.index("hu")
+
+        def score(clips):  # log odds of French
+            out = []
+            for a in clips:
+                p = m.classify_batch(torch.from_numpy(a)[None])[0][0]
+                out.append(float(p[fr] - p[hu]))
+            return out
+        margins = {"-": score}
+    else:
+        model = hf_hub_download("ggerganov/whisper.cpp", f"ggml-{size}-q8_0.bin")
+
+        def scorer(margin):
+            def score(clips):
+                p = np.clip([float(x) for x in app(model, "which", 1, margin, clips)], 1e-6, 1 - 1e-6)
+                return list(np.log(p / (1 - p)))
+            return score
+        margins = {m: scorer(m) for m in (50, 150, -1)}
     sets = {lang: recordings(lang) for lang in ("fr", "hu")}
-    for margin in (50, 150, -1):
+    for margin, score in margins.items():
+        got, work, n = {}, 0, 0
         for lang, kinds in sets.items():
             for kind, pairs in kinds.items():
-                for limit in (99, 1.5):  # whole sentence, and only a second and a half of it
+                for limit in (99, 3, 1.5):  # the whole sentence, or only its beginning
                     clips = [a[4800:4800 + int(limit * 16000)] for a, _ in pairs]
                     t0 = time.perf_counter()
-                    p = [float(x) for x in app(model, "which", 1, margin, clips)]
-                    p = [x if lang == "fr" else 1 - x for x in p]
-                    print(f"TABLE | ear-{size} | margin {margin} | {lang} {kind}, {'whole' if limit == 99 else '1.5 s'}"
-                          f" | {sum(x > 0.5 for x in p)}/{len(p)} right | {sum(0.2 < x < 0.8 for x in p)} unsure, "
-                          f"{sum(x < 0.2 for x in p)} surely wrong | {(time.perf_counter() - t0) / len(p):.2f} s each |", flush=True)
+                    got[lang, kind, limit] = np.array(score(clips))
+                    work += time.perf_counter() - t0
+                    n += len(clips)
+        # Models can lean to one language: shift the decision by the same amount for all recordings.
+        def rate(shift, limit):
+            return [np.mean([(x > shift) == (k[0] == "fr") for k, v in got.items() if k[0] == lang and k[2] == limit for x in v])
+                    for lang in ("fr", "hu")]
+        shifts = np.arange(-6, 6.1, 0.25)
+        best = max(shifts, key=lambda s: sum(sum(rate(s, l)) for l in (99, 3, 1.5)))
+        for shift in (0, best):
+            print(f"TABLE | ear-{size} | margin {margin} | shift {shift:+.2f} | right, fr / hu: " + ", ".join(
+                f"{'whole' if l == 99 else f'{l} s'} {rate(shift, l)[0]:.0%} / {rate(shift, l)[1]:.0%}" for l in (99, 3, 1.5))
+                + f" | {work / n:.2f} s each |", flush=True)
+        for q in (1, 2, 3):
+            sure = [((x > best) == (k[0] == "fr")) for k, v in got.items() for x in v if abs(x - best) > q]
+            print(f"TABLE | ear-{size} | margin {margin} |   more than {q} from there: {len(sure) / n:.0%} of cases, {np.mean(sure):.1%} right |", flush=True)
+
+
+def converted(repo):
+    """A Hugging Face Whisper model, converted to whisper.cpp's q8 format."""
+    from huggingface_hub import snapshot_download
+    d = snapshot_download(repo, local_dir="/tmp/hf-model", allow_patterns=["*.json", "*.safetensors", "*.txt", "pytorch_model.bin"])
+    print("files", os.listdir(d), flush=True)
+    if not os.path.exists("/tmp/openai"):
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "https://github.com/openai/whisper", "/tmp/openai"], check=True)
+    if not os.path.exists(d + "/vocab.json"):
+        hf_hub_download("openai/whisper-small", "vocab.json", local_dir=d)
+    if not os.path.exists(d + "/added_tokens.json"):
+        hf_hub_download("openai/whisper-small", "added_tokens.json", local_dir=d)
+    subprocess.run([sys.executable, "/tmp/whisper.cpp/models/convert-h5-to-ggml.py", d, "/tmp/openai", "/tmp"], check=True,
+                   stdout=subprocess.DEVNULL)
+    subprocess.run(["/tmp/whisper.cpp/build/bin/whisper-quantize", "/tmp/ggml-model.bin", "/tmp/q8.bin", "q8_0"], check=True,
+                   stdout=subprocess.DEVNULL)
+    return "/tmp/q8.bin"
 
 
 def tune(search):
     """What the app's settings change for a Hungarian model."""
-    model = hf_hub_download(*ggml(search))
+    model = converted("Hungarians/" + search) if search.startswith("whisper-") else hf_hub_download(*ggml(search))
+    print("size", os.path.getsize(model) // 10**6, "MB", flush=True)
     sets = recordings("hu")
     for beams, margin, context in ((5, 256, 0), (1, 256, 0), (5, 100, 0), (1, 100, 0), (5, 256, 1)):
         for kind, pairs in sets.items():
