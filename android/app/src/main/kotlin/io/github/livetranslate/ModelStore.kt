@@ -146,8 +146,8 @@ class ModelStore(context: Context) {
     fun deleteUnused() = UNUSED.forEach { File(folder, it).deleteRecursively() }
 
     companion object {
-        /** Still published for versions up to 0.1.9. */
-        private val UNUSED = setOf("language", "parakeet", "whisper")
+        /** Still published for versions up to 0.1.12. */
+        private val UNUSED = setOf("language", "parakeet", "whisper", "whisper-hu")
         private const val SPARE_BYTES = 200_000_000L
 
         /**

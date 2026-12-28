@@ -57,7 +57,7 @@ private class FrenchModel(folder: File) {
 /** One model per language: neither can slip into another one. */
 private class TwoModels(folder: File) : Recognizer {
     private val french = FrenchModel(File(folder, "cohere"))
-    private val hungarian = WhisperCpp(File(folder, "whisper-hu/model.bin"), THREADS)
+    private val hungarian = WhisperCpp(File(folder, "whisper-hu-small/model.bin"), THREADS)
 
     override fun transcribe(audio: FloatArray, language: String, before: String, beams: Int) =
         if (language == "fr") french.transcribe(audio) else hungarian.transcribe(audio, language, before, beams)
