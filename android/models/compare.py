@@ -1,6 +1,6 @@
 """Compares speech recognition models on real French and Hungarian recordings.
 
-    python compare.py <parakeet|canary|whisper-onnx|whisper-cpp|whisper-ct2|whisper-large> <folder for models>
+    python compare.py <parakeet|canary|whisper-onnx|whisper-cpp|whisper-ct2|whisper-large|language-tiny|language-base> <folder for models>
 
 Recordings are from FLEURS: short phrases cut out of read sentences, the same with room echo and
 background noise at low volume (like a phone on a table), and whole noisy sentences.
@@ -148,6 +148,27 @@ elif name == "whisper-onnx":
     p = [fetch(f"whisper-{f}", f"{folder}/whisper/{f}") for f in ("encoder.onnx", "decoder.onnx", "tokens.txt")]
     run = onnx(sherpa_onnx.OfflineRecognizer.from_whisper(*p, language="", num_threads=4),
                lambda lang: {"language": lang, "max_tokens_per_second": "20"})
+elif name.startswith("language-"):  # French or Hungarian, by ear, with a small Whisper
+    import subprocess
+    import sherpa_onnx
+    size = name.split("-")[1]
+    archive = f"sherpa-onnx-whisper-{size}"
+    subprocess.run(f"curl -fsSL https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/{archive}.tar.bz2 "
+                   f"| tar xj -C /tmp", shell=True, check=True)
+    p = [f"/tmp/{archive}/{size}-{f}" for f in ("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt")]
+    print("bytes:", [os.path.getsize(f) for f in p])
+    small = sherpa_onnx.OfflineRecognizer.from_whisper(*p, language="", num_threads=4)
+    for (lang, kind), pairs in sets.items():
+        t0, right = time.perf_counter(), 0
+        for audio, _ in pairs:
+            s = small.create_stream()
+            s.set_option("language_candidates", "fr,hu")
+            s.set_option("max_tokens_per_second", "1")
+            s.accept_waveform(16000, audio)
+            small.decode_stream(s)
+            right += s.result.lang.strip("<|>") == lang
+        print(f"TABLE | {name} | {lang} | {kind} | {right}/{len(pairs)} right | {(time.perf_counter() - t0) / len(pairs):.2f} s each |")
+    sys.exit()
 elif name == "whisper-cpp":
     from pywhispercpp.model import Model
     path = hf_hub_download("ggerganov/whisper.cpp", "ggml-large-v3-turbo-q5_0.bin")
