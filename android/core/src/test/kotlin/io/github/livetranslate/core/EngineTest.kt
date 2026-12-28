@@ -12,16 +12,17 @@ class EngineTest {
     private val texts = ArrayDeque<String>()
     private val finals = LinkedBlockingQueue<List<Utterance?>>()
     private val errors = LinkedBlockingQueue<Throwable>()
-    private var canForce = false
+    private var canChoose = false
     private var ear: String? = null
     private var forced: String? = null
 
     private val recognizer = object : Recognizer {
-        override val canForceLanguage get() = canForce
+        override val canChooseLanguage get() = canChoose
         override val hallucinates = false
-        override fun transcribe(audio: FloatArray, language: String?): String {
+        override fun transcribe(audio: FloatArray, language: String?): Recognition {
             forced = language
-            return if (texts.first() == "BOOM") { texts.removeFirst(); error("boom") } else texts.removeFirst()
+            if (texts.first() == "BOOM") { texts.removeFirst(); error("boom") }
+            return Recognition(texts.removeFirst(), language ?: ear)
         }
         override fun close() = Unit
     }
@@ -34,7 +35,7 @@ class EngineTest {
         override fun onFinal(utterance: Utterance?) { finals.put(listOf(utterance)) }
         override fun onError(error: Throwable) { errors.put(error) }
     }
-    private val engine = Engine({ it[0] }, {}, recognizer, translator, Diarizer({ floatArrayOf(1f, 0f) }), { ear }, listener)
+    private val engine = Engine({ it[0] }, {}, recognizer, recognizer, translator, Diarizer({ floatArrayOf(1f, 0f) }), listener)
 
     @After fun close() = engine.close()
 
@@ -64,20 +65,26 @@ class EngineTest {
         assertNull(forced)
     }
 
-    @Test fun whisperIsAskedAgainInTheSpeakersLanguage() {
-        canForce = true
+    @Test fun whisperIsToldTheSpeakersLanguageForShortPhrases() {
+        canChoose = true
+        ear = "hu"
         say("Igen, köszönöm.")
+        assertNull(forced)
         say("Nem értem.")
-        assertEquals("Rendben.", say("Alex.", "Rendben.")!!.text)
+        ear = "fr"
+        assertEquals("hu", say("Alex.")!!.src)
         assertEquals("hu", forced)
     }
 
-    @Test fun slipIntoAnotherLanguageIsAskedAgainInTheOneHeard() {
-        canForce = true
-        ear = "hu"
-        val u = say("So you have a fair fee.", "Lett a férfi.")!!
-        assertEquals("hu", forced)
-        assertEquals("hu" to "Lett a férfi.", u.src to u.text)
+    @Test fun whispersEarBeatsTheWords() {
+        canChoose = true
+        ear = "fr"
+        assertEquals("fr", say("Anna, Budapest.")!!.src)
+    }
+
+    @Test fun otherLanguagesAreNeverShown() {
+        assertNull(say("So you have a fair fee."))
+        assertNull(say("А шпактру машик опікав."))
     }
 
     @Test fun survivesAFailure() {

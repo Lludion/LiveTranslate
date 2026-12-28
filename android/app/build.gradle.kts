@@ -41,7 +41,7 @@ val fetchFiles by tasks.registering {
         }
         fetch("$modelsUrl/models.json", modelList)
         // The list is published by another workflow: do not build an app that lacks files it needs.
-        for (folder in listOf("parakeet", "language", "fr-hu", "hu-fr")) {
+        for (folder in listOf("parakeet", "whisper", "fr-hu", "hu-fr")) {
             if ("\"$folder/" !in modelList.readText()) {
                 modelList.delete()
                 error("$folder is not in $modelsUrl yet: run the \"Android models\" workflow first")

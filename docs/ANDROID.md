@@ -11,6 +11,8 @@ Android 10 or later and about 6 GB of RAM.
    On GrapheneOS, leave **Network** allowed in the install dialog: the first start needs it.
 3. Open the app and download the models (1.3 GB, once). It continues where it stopped if interrupted.
 4. The app then asks you to remove its network permission: **Permissions → Network → Don't allow**.
+   If **Nearby devices** is listed too, turn it off as well. The app does not ask for it: Android 17 gives access to
+   the local network to every app that has the internet permission and is not built for Android 17 yet.
 
 Standard Android has no such switch. There the app still makes no connection by itself after the
 download, but the system does not enforce it.
@@ -19,10 +21,10 @@ download, but the system does not enforce it.
 
 | Step | Desktop | Android | Why |
 |---|---|---|---|
-| Speech recognition | Whisper large-v3-turbo | Parakeet TDT 0.6B v3; Whisper turbo as an option in the settings | Whisper is too slow for live use on a phone, and not more accurate here |
-| Language detection | Whisper's probabilities | read from the recognised words (`LanguageId`); when in doubt, a small Whisper decides by ear between French and Hungarian | Parakeet does not report the language |
+| Speech recognition | Whisper large-v3-turbo | the same model for finished sentences; Parakeet TDT 0.6B v3 only for the live preview, or for everything if chosen in the settings | Whisper is accurate but slow on a phone: it must not redo the preview every second |
+| Language detection | Whisper's probabilities | Whisper's choice between French and Hungarian; with Parakeet, the recognised words (`LanguageId`) | the library does not give the probabilities |
 | "⚠ unsure" | low recognition confidence, or language guessed | language guessed | the library does not expose the confidence |
-| Imposing a language | Whisper's setting | a recording in that language is played to Parakeet first, and its text cut off (`ParakeetRecognizer`) | Parakeet has no language setting: on short phrases it slips into English, Swedish or even Russian |
+| Third languages | impossible | Parakeet slips into English, Russian or Spanish on short phrases and cannot be limited: such text is dropped (`LanguageId.isForeign`) | |
 | Conversation | lost when the app closes | kept in the app's private storage until "New conversation" (`ConversationStore`) | |
 | Parameters | in the code | adjustable in the settings screen (`Settings`, `Tuning`) | |
 | Subtitle-credit filter | always | Whisper only | Parakeet does not invent these sentences |
@@ -32,22 +34,24 @@ download, but the system does not enforce it.
 Voice detection, speaker matching, text clean-up, Opus-MT and all other parameters are the same: see
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Measured (2026-12-28)
+## Measured (December 2026)
 
-60 real recordings per language (FLEURS test set), with the exact files used on the phone, 4 threads
-on a GitHub server. A phone is slower.
+Share of words wrong on FLEURS recordings, with the files used on the phone:
 
-| Speech model | Download | Words wrong, French | Words wrong, Hungarian | Work per second of speech |
-|---|---|---|---|---|
-| Parakeet v3 (default) | part of the 1.3 GB | 4.8 % | 15.8 % | 0.15 s |
-| Whisper large-v3-turbo int8 | + 1.0 GB | 6.5 % | 16.9 % | 0.4 s |
+| | French | Hungarian |
+|---|---|---|
+| Parakeet, whole sentences (60 per language) | 4.8 % | 15.8 % |
+| Whisper, whole sentences (60 per language) | 6.5 % | 16.9 % |
+| Parakeet, short phrases between pauses (18 / 30) | 31 % | 27 % |
+| Canary 1B v2, short phrases | 26 % | 26 % |
+| Parakeet after a recording in the right language, short phrases | 38-48 % | 26 % |
 
-- Numbers written as digits and compound words split differently count as errors, for both models.
-- [LOW_MEMORY.md](LOW_MEMORY.md) reports 9 % for Whisper turbo. That was on 5 recordings per language,
-  with a different int8 version and beam search, which sherpa-onnx does not offer for Whisper.
-- Translation: the int8 models used on the phone share 96 % (FR → HU) and 99 % (HU → FR) of their words
-  with the original models, on 10 sentences each.
-- Not measured yet: speed on a real phone, and accuracy on real conversations (noise, accents, distance).
+- Whole read sentences hide the problem: in real conversations on a Pixel, Whisper was much better than
+  Parakeet. Canary invents plausible sentences when it does not understand.
+- sherpa-onnx stops Whisper after 6 tokens per second by default, which cuts off Hungarian: the app uses 20.
+- Translation: the int8 models share 96 % (FR → HU) and 99 % (HU → FR) of their words with the original
+  models, on 10 sentences each.
+- `android/models/compare.py` and the "Speech comparison" workflow repeat these measurements.
 
 ## Code
 

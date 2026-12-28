@@ -3,14 +3,19 @@ package io.github.livetranslate.core
 import java.util.concurrent.LinkedBlockingQueue
 import kotlin.concurrent.thread
 
-/** Speech recognition. [language] forces "fr" or "hu" when [canForceLanguage] is true. */
+/** [language] is "fr" or "hu" when the model could tell. */
+class Recognition(val text: String, val language: String?)
+
+/** Speech recognition. */
 interface Recognizer : AutoCloseable {
-    val canForceLanguage: Boolean
+    /** True when the model can be limited to French and Hungarian, and told which one to expect. */
+    val canChooseLanguage: Boolean
 
     /** True for models that invent text on silence (Whisper). */
     val hallucinates: Boolean
 
-    fun transcribe(audio: FloatArray, language: String? = null): String
+    /** [language] imposes "fr" or "hu", if the model can do that. */
+    fun transcribe(audio: FloatArray, language: String? = null): Recognition
 }
 
 interface Translator : AutoCloseable {
@@ -48,11 +53,12 @@ interface EngineListener {
 class Engine(
     vad: (FloatArray) -> Float,
     resetVad: () -> Unit,
+    /** Writes the finished sentences. */
     private val recognizer: Recognizer,
+    /** Writes the previews while somebody speaks; null = no previews. May be the same as [recognizer]. */
+    private val previewer: Recognizer?,
     private val translator: Translator,
     val diarizer: Diarizer,
-    /** Tells "fr" from "hu" by the sound alone; null when it cannot. */
-    private val languageByEar: (FloatArray) -> String?,
     private val listener: EngineListener,
     settings: Settings = Settings(),
 ) : AutoCloseable {
@@ -118,7 +124,8 @@ class Engine(
     private fun process(job: Job) {
         val t0 = System.nanoTime()
         val match = if (job.final) diarizer.identify(job.audio) else null
-        val heard = recognize(job.audio, match?.let { diarizer.usualLang(it.speaker) }) ?: return emit(job, null)
+        val model = (if (job.final) recognizer else previewer) ?: return
+        val heard = recognize(model, job.audio, match?.let { diarizer.usualLang(it.speaker) }) ?: return emit(job, null)
         val tgt = if (heard.lang == "fr") "hu" else "fr"
         val translation = translator.translate(heard.text, heard.lang, tgt, beams = if (job.final) settings.translationBeams else 1)
         if (job.conversation != conversation) return // cleared meanwhile
@@ -133,27 +140,26 @@ class Engine(
     private class Heard(val text: String, val lang: String, val uncertain: Boolean)
 
     /** Text and language, or null for noise. [usual] is the language this speaker normally uses, if known. */
-    private fun recognize(audio: FloatArray, usual: String?): Heard? {
-        val text = TextFix.collapseRepeats(recognizer.transcribe(audio))
-        val (lang, certainty) = LanguageId.probabilities(text).maxByOrNull { it.value }!!
-        if (TextFix.isEmpty(text)) return null
-        val sure = certainty >= settings.languageSure && !LanguageId.isForeign(text)
-        if (sure) return if (isNoise(text)) null else Heard(text, lang, uncertain = false)
-
-        // The model hesitated, or slipped into a third language: decide by ear, then ask again.
+    private fun recognize(recognizer: Recognizer, audio: FloatArray, usual: String?): Heard? {
         // Very short sounds say little about the language; there the person is the better clue.
-        val short = audio.size < settings.trustEar * SAMPLE_RATE
-        val spoken = if (usual != null && short) usual else languageByEar(audio) ?: usual ?: lang
-        if (recognizer.canForceLanguage) {
-            val again = TextFix.collapseRepeats(recognizer.transcribe(audio, spoken))
-            if (!isNoise(again) && !LanguageId.isForeign(again)) {
-                return Heard(again, spoken, uncertain = short || spoken != lang && !LanguageId.isForeign(text))
-            }
+        val assumed = usual.takeIf { recognizer.canChooseLanguage && audio.size < settings.trustEar * SAMPLE_RATE }
+        val heard = recognizer.transcribe(audio, assumed)
+        val text = TextFix.collapseRepeats(heard.text)
+        // A model that cannot be limited to two languages slips into others: that text is worthless.
+        if (isNoise(recognizer, text) || !recognizer.canChooseLanguage && LanguageId.isForeign(text)) return null
+
+        val probabilities = LanguageId.probabilities(text)
+        val fromText = probabilities.maxByOrNull { it.value }!!
+        val told = assumed ?: heard.language
+        return when {
+            // Whisper judged the sound. Doubt it only when the words clearly say otherwise.
+            told != null -> Heard(text, told, uncertain = fromText.key != told && fromText.value >= settings.languageSure)
+            fromText.value >= settings.languageSure -> Heard(text, fromText.key, uncertain = false)
+            else -> Heard(text, usual ?: fromText.key, uncertain = true)
         }
-        return if (isNoise(text)) null else Heard(text, spoken, uncertain = true)
     }
 
-    private fun isNoise(text: String) =
+    private fun isNoise(recognizer: Recognizer, text: String) =
         (if (recognizer.hallucinates) TextFix.isHallucination(text) else TextFix.isEmpty(text)) ||
             TextFix.compressionRatio(text) > settings.maxRepetition
 
@@ -168,6 +174,7 @@ class Engine(
         worker.interrupt()
         worker.join()
         recognizer.close()
+        if (previewer !== recognizer) previewer?.close()
         translator.close()
     }
 }

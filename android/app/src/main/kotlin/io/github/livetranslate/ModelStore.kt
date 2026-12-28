@@ -46,7 +46,7 @@ class ModelStore(context: Context) {
 
     /** What [model] needs: its own folders, and the files that every model needs. */
     private fun of(model: SpeechModel): List<ModelFile> {
-        val others = SpeechModel.entries.flatMap { it.folders } - model.folders.toSet()
+        val others = SpeechModel.entries.flatMap { it.folders } + UNUSED - model.folders.toSet()
         return files.filter { it.path.substringBefore('/') !in others }
     }
 
@@ -151,7 +151,12 @@ class ModelStore(context: Context) {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    /** Frees the space of files that only an earlier version of the app needed. */
+    fun deleteUnused() = UNUSED.forEach { File(folder, it).deleteRecursively() }
+
     companion object {
+        /** Published for version 0.1.8 only. */
+        private val UNUSED = setOf("language")
         private const val SPARE_BYTES = 200_000_000L
 
         /**

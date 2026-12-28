@@ -12,6 +12,8 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -41,8 +43,8 @@ class PipelineTest {
         LoadedEngine(folder, model, Diarizer({ error("replaced") }), Settings(), listener).use { loaded ->
             for (lang in listOf("fr", "hu")) {
                 val audio = readWav(File(folder, "$lang.wav"))
-                for (i in 0..audio.size - CHUNK step CHUNK) loaded.engine.feed(audio.copyOfRange(i, i + CHUNK))
-                loaded.engine.flush()
+                for (i in 0..audio.size - CHUNK step CHUNK) loaded.feed(audio.copyOfRange(i, i + CHUNK))
+                loaded.flush()
                 val heard = mutableListOf<Utterance>()
                 while (true) {
                     val event = events.poll(if (heard.isEmpty()) 180 else 40, TimeUnit.SECONDS) ?: break
@@ -56,5 +58,11 @@ class PipelineTest {
                 assertTrue(heard.all { it.translation.isNotBlank() })
             }
         }
+    }
+
+    private fun readWav(file: File): FloatArray {
+        val bytes = file.readBytes()
+        val data = ByteBuffer.wrap(bytes, 44, bytes.size - 44).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        return FloatArray(data.remaining()) { data.get(it) / 32768f }
     }
 }

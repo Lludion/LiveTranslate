@@ -19,8 +19,10 @@ data class Settings(
     val previewEvery: Double = 1.0,
     /** Certainty about the language below which the speaker's usual language is used. */
     val languageSure: Double = 0.8,
-    /** Speech shorter than this is assumed to be in the speaker's usual language when in doubt. */
+    /** Whisper: speech shorter than this is taken to be in the speaker's usual language. */
     val trustEar: Double = 1.5,
+    /** Whisper: silence added after a sentence. It needs some, but the more there is, the slower it gets. */
+    val whisperSilence: Double = 10.0,
     /** How repetitive a text may be before it is dropped as a recognition loop. */
     val maxRepetition: Double = 2.4,
     /** Sentences compared while translating; previews always use 1. */

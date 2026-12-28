@@ -137,6 +137,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             names += it.names
             diarizer.restore(it.voices)
         }
+        store.deleteUnused()
         val usable = speechModel.takeIf(store::isInstalled) ?: SpeechModel.entries.find(store::isInstalled)
         if (usable == null) {
             openSetup(speechModel)
@@ -275,7 +276,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         old?.close()
                         LoadedEngine(store.folder, model, diarizer, settings, listener)
                     }
-                    loaded?.engine?.settings = settings // may have changed while loading
+                    loaded?.settings = settings // may have changed while loading
                     EngineState.Ready
                 } catch (e: Exception) {
                     Log.e(TAG, "Cannot load the models", e)
@@ -305,7 +306,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     fun startListening() {
-        val engine = loaded?.engine ?: return
+        val engine = loaded ?: return
         if (listening) return
         microphone = Microphone.open(
             micMode,
@@ -326,11 +327,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         microphone = null
         listening = false
         mic.stop()
-        loaded?.engine?.flush()
+        loaded?.flush()
     }
 
     fun newConversation() {
-        loaded?.engine?.newConversation() ?: diarizer.reset()
+        loaded?.newConversation() ?: diarizer.reset()
         clearConversation()
         saveConversation()
     }
@@ -373,7 +374,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun changeSettings(value: Settings) {
         settings = value
-        loaded?.engine?.settings = value
+        loaded?.settings = value
         Tuning.save(prefs, value)
     }
 
