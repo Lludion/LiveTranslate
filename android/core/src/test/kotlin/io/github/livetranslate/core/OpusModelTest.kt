@@ -20,6 +20,7 @@ class OpusModelTest {
     private fun check(direction: String) {
         assumeTrue("LIVETRANSLATE_MODELS is not set", root != null)
         val folder = File(root, direction)
+        assumeTrue("$folder does not exist", folder.isDirectory)
         OpusTranslator(folder) { f, c -> OrtMarian(f, c, threads = 2) }.use { opus ->
             val scores = File(folder, "reference.tsv").readLines().map { line ->
                 val (text, expected, ids) = line.split("\t")
