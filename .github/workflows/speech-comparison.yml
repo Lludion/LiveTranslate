@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [ear-ecapa, ear-base, ear-small, tune-whisper-small-cv16-v2-hu, tune-whisper-medium-cv16-hu]
+        model: [tune-plain]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

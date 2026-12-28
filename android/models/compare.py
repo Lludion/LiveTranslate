@@ -237,10 +237,10 @@ def converted(repo):
 
 def tune(search):
     """What the app's settings change for a Hungarian model."""
-    model = converted("Hungarians/" + search) if search.startswith("whisper-") else hf_hub_download(*ggml(search))
+    model = hf_hub_download(*TURBO) if search == "plain" else converted("Hungarians/" + search) if search.startswith("whisper-") else hf_hub_download(*ggml(search))
     print("size", os.path.getsize(model) // 10**6, "MB", flush=True)
     sets = recordings("hu")
-    for beams, margin, context in ((5, 256, 0), (1, 256, 0), (5, 100, 0), (1, 100, 0), (5, 256, 1)):
+    for beams, margin, context in ((1, 256, 0), (5, 256, 0), (1, 256, 1)) if search == "plain" else ((5, 256, 0), (1, 256, 0), (5, 100, 0), (1, 100, 0), (5, 256, 1)):
         for kind, pairs in sets.items():
             clips = [a for a, _ in pairs]
             # An unrelated sentence as context: the worst case, it can only disturb.
