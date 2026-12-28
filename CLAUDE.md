@@ -16,6 +16,8 @@ diarization, shown as a phone-style chat. Everything runs locally; no cloud APIs
   would make phones download the models again), FR ⇄ HU only. Pipeline, download and screens are tested in CI on an
   emulator with the real models. **Not yet verified on a real phone**: speed, microphone, and the
   check that GrapheneOS's Network permission is off. Read [docs/ANDROID.md](docs/ANDROID.md) first.
+  One speech model per language (Cohere Nano for French through sherpa-onnx, a Hungarian Whisper through whisper.cpp),
+  chosen by a small language detector; one worker thread, so only one model runs at a time. No live preview.
 - `ios/`: does not exist yet. The goal is a native iPhone 15 Pro app with bundled models: read
   [docs/IOS_PORT.md](docs/IOS_PORT.md) before starting.
 - Pipeline, parameters and UI protocol: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

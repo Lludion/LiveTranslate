@@ -2,14 +2,14 @@
 
 Native Kotlin app (Jetpack Compose, no web view), French ⇄ Hungarian only. It uses no Google
 services and runs entirely on the phone. Made for GrapheneOS; works on any 64-bit ARM phone with
-Android 10 or later and about 6 GB of RAM.
+Android 10 or later and about 8 GB of RAM.
 
 ## Install
 
 1. On GitHub: **Actions → Android → latest green run → Artifacts → DaelluTranslate-apk**. Unzip it.
 2. Copy `DaelluTranslate.apk` to the phone and open it.
    On GrapheneOS, leave **Network** allowed in the install dialog: the first start needs it.
-3. Open the app and download the models (1.3 GB, once). It continues where it stopped if interrupted.
+3. Open the app and download the models (about 1.9 GB, once). It continues where it stopped if interrupted.
 4. The app then asks you to remove its network permission: **Permissions → Network → Don't allow**.
    If **Nearby devices** is listed too, turn it off as well. The app does not ask for it: Android 17 gives access to
    the local network to every app that has the internet permission and is not built for Android 17 yet.
@@ -36,22 +36,31 @@ Voice detection, speaker matching, text clean-up, Opus-MT and all other paramete
 
 ## Measured (December 2026)
 
-Share of words wrong on FLEURS recordings, with the files used on the phone:
+Share of words wrong, with the engines and files used on the phone. Everyday: 100 Common Voice sentences, also with
+noise and echo added; long: 40 FLEURS sentences. All are read aloud, which is easier than a real conversation.
 
-| | French | Hungarian |
-|---|---|---|
-| Parakeet, whole sentences (60 per language) | 4.8 % | 15.8 % |
-| Whisper, whole sentences (60 per language) | 6.5 % | 16.9 % |
-| Parakeet, short phrases between pauses (18 / 30) | 31 % | 27 % |
-| Canary 1B v2, short phrases | 26 % | 26 % |
-| Parakeet after a recording in the right language, short phrases | 38-48 % | 26 % |
+| | Everyday | Noisy | Long |
+|---|---|---|---|
+| **French: Cohere Transcribe 2 Nano** | 5.9 % | 8.8 % | 4.4 % |
+| French: FastConformer (NVIDIA) | 4.1 % | 9.5 % | 10.1 % |
+| French: Parakeet TDT 0.6B v3 | 3.8 % | 11.6 % | 6.0 % |
+| **Hungarian: Whisper turbo, Hungarian fine-tune** | 16.0 % | 31.3 % | 14.5 % |
+| Hungarian: Whisper small, Hungarian fine-tune | 17.5 % | 35.5 % | 18.2 % |
+| Hungarian: Whisper base, Hungarian fine-tune | 18.3 % | 44.0 % | 23.2 % |
+| Hungarian: Parakeet TDT 0.6B v3 | 19.7 % | 40.5 % | 16.7 % |
 
-- Whole read sentences hide the problem: in real conversations on a Pixel, Whisper was much better than
-  Parakeet. Canary invents plausible sentences when it does not understand.
-- sherpa-onnx stops Whisper after 6 tokens per second by default, which cuts off Hungarian: the app uses 20.
+| French / Hungarian told apart | Whole sentence | First 3 s | First 1.5 s |
+|---|---|---|---|
+| **ECAPA-TDNN (VoxLingua107)** | 98 % / 98 % | 99 % / 97 % | 94 % / 86 % |
+| Whisper base, everyday sentences | 99 % / 93 % | | 98 % / 67 % |
+
+- Whisper listens to 30 s whatever it is given. Cutting that to a fixed 15 s ruins long sentences (29.5 % wrong);
+  the length of the speech plus 5 s loses nothing (`WhisperCpp.MARGIN`).
+- An unrelated previous sentence as context raises the errors of the Hungarian model from 16.0 to 19.7 %, and from
+  31.3 to 44.8 % in noise. That is the worst case, but `contextLength` is 0 by default for that reason.
+- Parakeet slips into English, Russian or Spanish on short phrases and cannot be limited.
 - Translation: the int8 models share 96 % (FR → HU) and 99 % (HU → FR) of their words with the original
   models, on 10 sentences each.
-- `android/models/compare.py` and the "Speech comparison" workflow repeat these measurements.
 
 ## Code
 

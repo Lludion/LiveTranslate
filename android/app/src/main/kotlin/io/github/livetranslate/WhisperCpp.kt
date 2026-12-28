@@ -34,7 +34,7 @@ class WhisperCpp(file: File, private val threads: Int) : AutoCloseable {
     private companion object {
         // Steps (20 ms each) listened to after the end of the speech. With too few, Whisper drops or repeats
         // words: this value lost nothing in tests (docs/ANDROID.md).
-        const val MARGIN = 100
+        const val MARGIN = 256
 
         init {
             System.loadLibrary("daellu")

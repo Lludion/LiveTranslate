@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Collects every model the Android app needs into one folder (~1.2 GB, needs ~4 GB while running):
+# Collects every model the Android app needs into one folder (~1.8 GB, needs ~5 GB while running):
 #
 #     pip install -r requirements.txt && ./build.sh out
 #
@@ -52,6 +52,12 @@ echo "French speech: Cohere Transcribe 2 Nano int8"
 mkdir -p "$M/cohere"
 hf download Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int8 --include "*.onnx*" --include tokens.txt --local-dir "$OUT/cohere"
 mv "$OUT"/cohere/*.onnx* "$OUT/cohere/tokens.txt" "$M/cohere/"
+fi
+
+if missing whisper-hu/; then
+echo "Hungarian speech: Whisper large-v3-turbo, trained further on Hungarian"
+mkdir -p "$M/whisper-hu"
+get "$HF/sarpba/whisper-hu-large-v3-turbo-finetuned-GGML/resolve/main/ggml-hu-whisper-large-v3-turbo-finetuned-q8_0.bin" "$M/whisper-hu/model.bin"
 fi
 
 python manifest.py "$OUT"
