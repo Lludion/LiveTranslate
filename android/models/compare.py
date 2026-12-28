@@ -1,0 +1,161 @@
+"""Compares speech recognition models on real French and Hungarian recordings.
+
+    python compare.py <parakeet|canary|whisper-onnx|whisper-cpp|whisper-ct2|whisper-large> <folder for models>
+
+Three sets per language: read sentences (FLEURS), the same with room echo and background noise at
+low volume, like a phone on a table, and spontaneous speech (VoxPopuli, European Parliament).
+Every model that accepts a language is given the right one.
+"""
+import csv
+import io
+import os
+import re
+import sys
+import tarfile
+import time
+import unicodedata
+import urllib.request
+
+import numpy as np
+import soundfile as sf
+from huggingface_hub import hf_hub_download
+
+name, folder = sys.argv[1:3]
+RELEASE = "https://github.com/Lludion/LiveTranslate/releases/download/models-v1/"
+HF = "https://huggingface.co/datasets/"
+
+
+def words(text):
+    return re.findall(r"\w+", unicodedata.normalize("NFC", text).lower())
+
+
+def distance(a, b):
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        prev, row[0] = row[0], i
+        for j, y in enumerate(b, 1):
+            prev, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, prev + (x != y))
+    return row[-1]
+
+
+def stream(archive, text, count):
+    seen, out = set(), []
+    with urllib.request.urlopen(archive) as r, tarfile.open(fileobj=r, mode="r|gz") as tar:
+        for m in tar:
+            t = text.get(os.path.basename(m.name)) or text.get(os.path.splitext(os.path.basename(m.name))[0])
+            if not m.isfile() or not t or t in seen:
+                continue
+            audio, rate = sf.read(io.BytesIO(tar.extractfile(m).read()), dtype="float32")
+            assert rate == 16000
+            if len(audio) > 20 * rate:
+                continue
+            seen.add(t)
+            out.append((audio, t))
+            if len(out) == count:
+                break
+    return out
+
+
+def table(url):
+    return csv.reader(io.StringIO(urllib.request.urlopen(url).read().decode()), delimiter="\t", quoting=csv.QUOTE_NONE)
+
+
+def noisy(pairs):
+    rng = np.random.default_rng(0)
+    out = []
+    for audio, t in pairs:
+        n = 4000
+        echo = rng.standard_normal(n) * np.exp(-np.arange(n) / 900) * 0.06
+        echo[0] = 1
+        wet = np.convolve(audio, echo)[: len(audio)]
+        spectrum = np.fft.rfft(rng.standard_normal(len(wet)))
+        noise = np.fft.irfft(spectrum / np.sqrt(np.arange(len(spectrum)) + 20), len(wet))
+        noise *= np.sqrt((wet ** 2).mean() / (noise ** 2).mean()) * 10 ** (-12 / 20)  # 12 dB
+        mix = wet + noise
+        out.append(((mix / np.abs(mix).max() * 0.1).astype(np.float32), t))
+    return out
+
+
+sets = {}
+for lang, fleurs in (("fr", "fr_fr"), ("hu", "hu_hu")):
+    base = HF + f"google/fleurs/resolve/main/data/{fleurs}/"
+    read = stream(base + "audio/test.tar.gz", {r[1]: r[2] for r in table(base + "test.tsv")}, 15)
+    sets[lang, "read"] = read
+    sets[lang, "read, noisy"] = noisy(read)
+    try:
+        base = HF + f"facebook/voxpopuli/resolve/main/data/{lang}/"
+        rows = table(base + "asr_test.tsv")
+        head = next(rows)
+        i, t = head.index("id" if "id" in head else "audio_id"), head.index("normalized_text")
+        sets[lang, "spontaneous"] = stream(base + "test/test_part_0.tar.gz", {r[i]: r[t] for r in rows if r[t]}, 20)
+    except Exception as e:
+        print("VoxPopuli not available:", lang, repr(e), file=sys.stderr)
+
+
+def fetch(asset, path):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if not os.path.exists(path):
+        urllib.request.urlretrieve(RELEASE + asset, path)
+    return path
+
+
+def onnx(recognizer, options=None):
+    def run(audio, lang):
+        s = recognizer.create_stream()
+        for k, v in (options(lang) if options else {}).items():
+            s.set_option(k, v)
+        s.accept_waveform(16000, audio)
+        recognizer.decode_stream(s)
+        return s.result.text
+    return run
+
+
+if name == "parakeet":
+    import sherpa_onnx
+    p = {f: fetch(f"parakeet-{f}", f"{folder}/parakeet/{f}")
+         for f in ("encoder.onnx", "encoder.weights", "decoder.onnx", "joiner.onnx", "tokens.txt")}
+    run = onnx(sherpa_onnx.OfflineRecognizer.from_transducer(
+        encoder=p["encoder.onnx"], decoder=p["decoder.onnx"], joiner=p["joiner.onnx"], tokens=p["tokens.txt"],
+        model_type="nemo_transducer", num_threads=4))
+elif name == "canary":
+    import sherpa_onnx
+    p = [hf_hub_download("bnoordhuis/canary-1b-v2-sherpa-onnx-nl-int8", f)
+         for f in ("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt")]
+    print("files from", p[0], file=sys.stderr)
+    run = onnx(sherpa_onnx.OfflineRecognizer.from_nemo_canary(*p, src_lang="fr", tgt_lang="fr", num_threads=4),
+               lambda lang: {"src_lang": lang, "tgt_lang": lang})
+elif name == "whisper-onnx":
+    import sherpa_onnx
+    p = [fetch(f"whisper-{f}", f"{folder}/whisper/{f}") for f in ("encoder.onnx", "decoder.onnx", "tokens.txt")]
+    run = onnx(sherpa_onnx.OfflineRecognizer.from_whisper(*p, language="", num_threads=4),
+               lambda lang: {"language": lang, "max_tokens_per_second": "20"})
+elif name == "whisper-cpp":
+    from pywhispercpp.model import Model
+    path = hf_hub_download("ggerganov/whisper.cpp", "ggml-large-v3-turbo-q5_0.bin")
+    model = Model(path, n_threads=4, print_progress=False, print_realtime=False, params_sampling_strategy=1)
+
+    def run(audio, lang):
+        # Only encode the length of the sentence (50 steps per second) instead of always 30 seconds.
+        steps = min(1500, int(len(audio) / 320) + 128)
+        return " ".join(s.text for s in model.transcribe(audio, language=lang, audio_ctx=steps, no_context=True,
+                                                        beam_search={"beam_size": 5, "patience": -1.0}))
+else:
+    from faster_whisper import WhisperModel
+    model = WhisperModel("large-v3-turbo" if name == "whisper-ct2" else "large-v3", compute_type="int8", cpu_threads=4)
+
+    def run(audio, lang):
+        return " ".join(s.text for s in model.transcribe(audio, language=lang, beam_size=5)[0])
+
+run(next(iter(sets.values()))[0][0], "fr")  # warm-up
+for (lang, kind), pairs in sets.items():
+    errors = total = 0
+    work = speech = 0.0
+    for audio, text in pairs:
+        t0 = time.perf_counter()
+        got = run(audio, lang)
+        work += time.perf_counter() - t0
+        speech += len(audio) / 16000
+        errors += distance(words(text), words(got))
+        total += len(words(text))
+    print(f"TABLE | {name} | {lang} | {kind} | {errors / total:.1%} | {work / speech:.2f} |", flush=True)
+    print(f"  ref: {text}\n  got: {got}", flush=True)

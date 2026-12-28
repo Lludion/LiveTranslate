@@ -1,0 +1,21 @@
+# Compares speech recognition models (about 10 minutes). Results are at the end of each job's log.
+name: Speech comparison
+on:
+  workflow_dispatch:
+  push:
+    paths: ["android/models/compare.py", ".github/workflows/speech-comparison.yml"]
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [parakeet, canary, whisper-onnx, whisper-cpp, whisper-ct2, whisper-large]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q numpy soundfile huggingface_hub sherpa-onnx==2.0.4 faster-whisper pywhispercpp
+      - run: python android/models/compare.py ${{ matrix.model }} "$RUNNER_TEMP/models"
