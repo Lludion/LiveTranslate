@@ -103,8 +103,8 @@ def load_sets():
     sets = {}
     for lang, fleurs in (("fr", "fr_fr"), ("hu", "hu_hu")):
         base = HF + f"google/fleurs/resolve/main/data/{fleurs}/"
-        primer[lang] = max((c for c, _ in stream(base + "audio/dev.tar.gz", {r[1]: r[2] for r in table(base + "dev.tsv")}, 8)
-                            if len(c) < 7 * 16000), key=len, default=None)
+        dev = stream(base + "audio/dev.tar.gz", {r[1]: r[2] for r in table(base + "dev.tsv")}, 50)
+        primer[lang] = min((c for c, _ in dev), key=lambda c: abs(len(c) - 5.5 * 16000))
         read = stream(base + "audio/test.tar.gz", {r[1]: r[2] for r in table(base + "test.tsv")}, 70)
         short = phrases(read, lang, cutter)
         sets[lang, "phrases"] = short
