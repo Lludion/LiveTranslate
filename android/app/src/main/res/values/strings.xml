@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LiveTranslate</string>
+
+    <string name="status_loading">Loading models…</string>
+    <string name="status_ready">Ready</string>
+    <string name="status_listening">Listening…</string>
+    <string name="status_error">Could not start</string>
+    <string name="empty_title">Tap the mic and start talking</string>
+    <string name="empty_text">French and Hungarian are detected automatically. Each voice gets its own colour.</string>
+    <string name="unsure">⚠ unsure</string>
+    <string name="mic_start">Start listening</string>
+    <string name="mic_stop">Stop listening</string>
+    <string name="new_conversation">New conversation</string>
+    <string name="retry">Try again</string>
+
+    <string name="people">People</string>
+    <string name="people_hint">Tap a name to change it. If one person was split in two, merge them.</string>
+    <string name="people_none">Nobody has spoken yet.</string>
+    <string name="speaker_name">Speaker %1$d</string>
+    <string name="merge">Merge</string>
+    <string name="merge_into">Merge into %1$s</string>
+    <plurals name="messages">
+        <item quantity="one">%1$d message</item>
+        <item quantity="other">%1$d messages</item>
+    </plurals>
+    <string name="matching">Voice matching</string>
+    <string name="matching_low">Fewer people</string>
+    <string name="matching_high">More people</string>
+
+    <string name="settings">Settings</string>
+    <string name="engine">Speech recognition</string>
+    <string name="engine_fast">Fast</string>
+    <string name="engine_fast_text">Parakeet v3. Best for live conversation.</string>
+    <string name="engine_accurate">Accurate</string>
+    <string name="engine_accurate_text">Whisper turbo. Slower, with a delay after each sentence.</string>
+    <string name="engine_download">%1$s. Needs an extra %2$s download, with network access switched on.</string>
+    <string name="network">Network access</string>
+    <string name="network_off">Off. Nothing can leave this phone.</string>
+    <string name="network_on">Still allowed. The app no longer needs it.</string>
+    <string name="open_settings">Open app settings</string>
+
+    <string name="setup_title">Download the models</string>
+    <string name="setup_text">LiveTranslate runs entirely on this phone. It needs %1$s of speech and translation models, downloaded once. Wi-Fi is recommended.</string>
+    <string name="setup_blocked">Network access is off for this app, so it cannot download. Switch it on in the app\'s permissions, then come back. You can switch it off again right afterwards.</string>
+    <string name="setup_start">Download %1$s</string>
+    <string name="setup_resume">Continue the download</string>
+    <string name="setup_cancel">Pause</string>
+    <string name="setup_back">Not now</string>
+    <string name="setup_progress">%1$s of %2$s</string>
+    <string name="setup_checking">Checking files…</string>
+    <string name="setup_keep_open">Keep this screen open. If it is interrupted, the download continues where it stopped.</string>
+    <string name="error_network">The connection was lost. What is already downloaded is kept.</string>
+    <string name="error_space">Not enough free space: %1$s needed.</string>
+    <string name="error_corrupt">A file arrived damaged and was deleted. Please try again.</string>
+    <string name="error_server">The server refused the download (error %1$d).</string>
+    <string name="error_other">Something went wrong: %1$s</string>
+
+    <string name="lock_title">Now switch off network access</string>
+    <string name="lock_text">The models are on your phone, and the app never needs the internet again. Remove its permission, so that nothing you say can ever leave this phone.</string>
+    <string name="lock_step_1">Open the app settings with the button below</string>
+    <string name="lock_step_2">Tap Permissions, then Network</string>
+    <string name="lock_step_3">Choose Don\'t allow, then come back</string>
+    <string name="lock_waiting">Network access is still on.</string>
+    <string name="lock_no_switch">My phone has no such switch</string>
+    <string name="lock_no_switch_text">GrapheneOS and a few other systems have this switch; standard Android does not. There, the app still works offline and makes no connections by itself, but the system cannot enforce it.</string>
+    <string name="lock_continue">Continue anyway</string>
+
+    <string name="mic_denied">LiveTranslate needs the microphone. Allow it in the app\'s settings.</string>
+    <string name="mic_error">The microphone could not be opened. Is another app using it?</string>
+</resources>

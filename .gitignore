@@ -35,3 +35,4 @@ android/app/libs/
 android/app/src/main/assets/models.json
 !android/models/
 android/models/out/
+android/result.txt

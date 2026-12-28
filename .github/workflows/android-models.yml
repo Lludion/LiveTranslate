@@ -35,6 +35,7 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           if ! gh release view "$MODELS_TAG" >/dev/null 2>&1; then
             gh release create "$MODELS_TAG" --latest=false --title "Models for the Android app" --notes-file android/models/NOTICE.md

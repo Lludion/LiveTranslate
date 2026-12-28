@@ -1,0 +1,88 @@
+# Tests the Android app and builds the APK: Actions > Android > latest run > Artifacts.
+# Pushing a tag such as "android-0.1" also publishes the APK as a GitHub release.
+name: Android
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+    tags: ["android-*"]
+    paths: ["android/**", "!android/models/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["android/**", ".github/workflows/android.yml"]
+env:
+  MODELS_TAG: models-v1
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test and build
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            export ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
+          fi
+          ./gradlew :core:test :app:lintRelease :app:assembleRelease --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/LiveTranslate.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LiveTranslate-apk
+          path: ${{ runner.temp }}/LiveTranslate.apk
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/LiveTranslate.apk" --generate-notes
+
+  # Runs the complete pipeline on an emulated phone, with the real models and real recordings.
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Get models and recordings
+        run: |
+          pip install -q numpy soundfile
+          python android/models/fetch_release.py "https://github.com/$GITHUB_REPOSITORY/releases/download/$MODELS_TAG" "$RUNNER_TEMP/models"
+      - name: Build
+        run: cd android && ./gradlew -Pemulator :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Test on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 6144M
+          disk-size: 12G
+          cores: 4
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash android/emulator-test.sh "$RUNNER_TEMP/models" "$RUNNER_TEMP/screenshots"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots

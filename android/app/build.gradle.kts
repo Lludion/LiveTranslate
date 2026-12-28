@@ -1,0 +1,122 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.net.URI
+import java.security.MessageDigest
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+}
+
+/** The GitHub release holding the model files, made by .github/workflows/android-models.yml. */
+val modelsUrl = "https://github.com/" +
+    (System.getenv("GITHUB_REPOSITORY") ?: "Lludion/LiveTranslate") + "/releases/download/" +
+    (System.getenv("MODELS_TAG") ?: "models-v1")
+
+val sherpaVersion = "2.0.4"
+val sherpaSha256 = "" // TODO pin
+val sherpaAar = layout.projectDirectory.file("libs/sherpa-onnx-$sherpaVersion.aar").asFile
+val modelList = layout.projectDirectory.file("src/main/assets/models.json").asFile
+
+/** Downloads the two things that are not in Maven or git: the sherpa-onnx library and the model checksums. */
+val fetchFiles by tasks.registering {
+    outputs.files(sherpaAar, modelList)
+    onlyIf { !sherpaAar.exists() || !modelList.exists() }
+    doLast {
+        fun fetch(url: String, target: File) {
+            if (target.exists()) return
+            logger.lifecycle("Downloading $url")
+            target.parentFile.mkdirs()
+            val part = File(target.path + ".part")
+            URI(url).toURL().openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+            check(part.renameTo(target)) { "Cannot write $target" }
+        }
+        fetch("https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVersion/" +
+            "sherpa-onnx-static-link-onnxruntime-$sherpaVersion.aar", sherpaAar)
+        val sha = MessageDigest.getInstance("SHA-256").digest(sherpaAar.readBytes())
+            .joinToString("") { "%02x".format(it) }
+        logger.lifecycle("sherpa-onnx SHA-256: $sha")
+        if (sherpaSha256.isNotEmpty() && sha != sherpaSha256) {
+            sherpaAar.delete()
+            error("sherpa-onnx download does not match the expected checksum")
+        }
+        fetch("$modelsUrl/models.json", modelList)
+    }
+}
+tasks.named("preBuild") { dependsOn(fetchFiles) }
+
+android {
+    namespace = "io.github.livetranslate"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "io.github.livetranslate"
+        minSdk = 29
+        targetSdk = 36
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        versionName = "0.1.$versionCode"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            abiFilters += "arm64-v8a"
+            // For the emulator on a PC: ./gradlew … -Pemulator
+            if (project.hasProperty("emulator")) abiFilters += "x86_64"
+        }
+        buildConfigField("String", "MODELS_URL", "\"$modelsUrl\"")
+    }
+
+    signingConfigs {
+        // Android only installs an update signed with the same key. The key in the repository is
+        // public, which is fine for personal use; docs/ANDROID.md explains how to use a private one.
+        create("release") {
+            val own = System.getenv("ANDROID_KEYSTORE")?.takeIf { it.isNotEmpty() }
+            storeFile = file(own ?: "public.keystore")
+            storePassword = if (own != null) System.getenv("ANDROID_KEYSTORE_PASSWORD") else "livetranslate"
+            keyAlias = if (own != null) System.getenv("ANDROID_KEY_ALIAS") else "livetranslate"
+            keyPassword = storePassword
+        }
+    }
+
+    buildTypes {
+        // No code shrinking: the native library looks up Kotlin classes by name.
+        release { signingConfig = signingConfigs.getByName("release") }
+        debug { signingConfig = signingConfigs.getByName("release") }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig = true
+        compose = true
+    }
+
+    // Google-readable, encrypted list of dependencies: useless outside the Play Store.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    lint { abortOnError = true }
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+}
+
+dependencies {
+    implementation(project(":core"))
+    implementation(files(sherpaAar).builtBy(fetchFiles))
+    implementation(libs.onnxruntime.android)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.material3)
+    implementation(libs.compose.ui)
+    implementation(libs.activity.compose)
+    implementation(libs.core.ktx)
+    implementation(libs.lifecycle.compose)
+    implementation(libs.lifecycle.viewmodel)
+    implementation(libs.coroutines)
+    androidTestImplementation(libs.test.runner)
+    androidTestImplementation(libs.test.junit)
+}
