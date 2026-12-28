@@ -146,14 +146,30 @@ def files(repo, *names):
 
 
 def cohere():
-    repo = "Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int8"
-    names = HfApi().list_repo_files(repo)
-    print(repo, names)
-    for n in names:
-        hf_hub_download(repo, n)
-    e, d, t = files(repo, next(n for n in names if "encoder" in n and n.endswith(".onnx")),
-                    next(n for n in names if "decoder" in n and n.endswith(".onnx")), "tokens.txt")
-    return onnx(lambda r: r.from_cohere_transcribe(encoder=e, decoder=d, tokens=t, language="fr", num_threads=4))
+    from huggingface_hub import snapshot_download
+    d = snapshot_download("Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int8", local_dir="/tmp/cohere")
+    print("size", sum(os.path.getsize(os.path.join(d, f)) for f in os.listdir(d) if os.path.isfile(os.path.join(d, f))) // 10**6, "MB")
+    return onnx(lambda r: r.from_cohere_transcribe(encoder=f"{d}/encoder.onnx", decoder=f"{d}/decoder.onnx",
+                                                   tokens=f"{d}/tokens.txt", language="fr", num_threads=4))
+
+
+def ear(size):
+    """How often a small Whisper tells French from Hungarian, when it may only answer one of the two."""
+    from faster_whisper import WhisperModel
+    model = WhisperModel(size, compute_type="int8", cpu_threads=4)
+    for lang in ("fr", "hu"):
+        for kind, pairs in recordings(lang).items():
+            for limit in (99, 1.5):  # whole sentence, and only its first second and a half
+                right = unsure = 0
+                t0 = time.perf_counter()
+                for audio, _ in pairs:
+                    clip = audio[4800:4800 + int(limit * 16000)]
+                    p = dict(model.detect_language(clip)[2])
+                    share = p[lang] / (p["fr"] + p["hu"])
+                    right += share > 0.5
+                    unsure += 0.1 < share < 0.9
+                print(f"TABLE | ear-{size} | {lang} {kind}, {'whole' if limit == 99 else '1.5 s'} | {right}/{len(pairs)} right"
+                      f" | {unsure} unsure | {(time.perf_counter() - t0) / len(pairs):.2f} s each |", flush=True)
 
 
 def fastconformer():
@@ -189,6 +205,9 @@ MODELS = {
 
 if __name__ == "__main__":
     name = sys.argv[1]
+    if name.startswith("ear-"):
+        ear(name[4:])
+        sys.exit()
     lang, load = MODELS[name]
     run = load()
     for kind, pairs in recordings(lang).items():

@@ -11,14 +11,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [hu-base, hu-base-half, hu-small, hu-small-half, hu-turbo-tuned, hu-turbo-tuned-half, hu-turbo, hu-parakeet,
-                fr-turbo, fr-turbo-half, fr-cohere-nano, fr-fastconformer, fr-parakeet]
+        model: [fr-cohere-nano, ear-tiny, ear-base, ear-small]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -q numpy soundfile huggingface_hub sherpa-onnx==2.0.4
+      - run: pip install -q numpy soundfile huggingface_hub sherpa-onnx==2.0.4 faster-whisper
       - name: Build whisper.cpp
         run: |
           git clone -q --depth 1 https://github.com/ggml-org/whisper.cpp /tmp/whisper.cpp
