@@ -1,9 +1,9 @@
 // Runs the app's own speech code (app/src/main/cpp/speech.h) on a list of recordings, for compare.py:
 //
-//     speech_test <model> <fr|hu|which> <beams> <margin> < list
+//     speech_test <model> <fr|hu> <beams> <margin> < list
 //
-// Each input line is "file.f32<TAB>previous words". Prints one line per recording: the text, or for "which"
-// the probability of French. <margin>: steps of 20 ms listened to after the speech; -1 = always 30 s.
+// Each input line is "file.f32<TAB>previous words". Prints one line of text per recording. <margin>: steps of 20 ms listened to after the speech; -1 = always 30 s.
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -23,10 +23,8 @@ int main(int argc, char **argv) {
         const std::vector<float> pcm(data, data + bytes.size() / sizeof(float));
         const int steps = margin < 0 ? 0 : std::min(1500, static_cast<int>(pcm.size() / 320) + margin);
         std::string out;
-        if (language == "which") {
-            out = std::to_string(speech::languages(ctx, pcm, {"fr", "hu"}, steps, 4).at(0));
-        } else if (!speech::transcribe(ctx, pcm, language, tab == std::string::npos ? "" : line.substr(tab + 1), beams,
-                                       steps, 4, out)) {
+        if (!speech::transcribe(ctx, pcm, language, tab == std::string::npos ? "" : line.substr(tab + 1), beams,
+                                steps, 4, out)) {
             return 1;
         }
         std::replace(out.begin(), out.end(), '\n', ' ');
