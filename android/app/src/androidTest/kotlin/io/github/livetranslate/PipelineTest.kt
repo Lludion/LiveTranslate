@@ -4,7 +4,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.livetranslate.core.CHUNK
 import io.github.livetranslate.core.Diarizer
 import io.github.livetranslate.core.EngineListener
+import io.github.livetranslate.core.Sentence
 import io.github.livetranslate.core.Settings
+import io.github.livetranslate.core.Unwritten
 import io.github.livetranslate.core.Utterance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,10 +34,12 @@ class PipelineTest {
         val events = LinkedBlockingQueue<Any>()
         val listener = object : EngineListener {
             override fun onBusy(busy: Boolean) = Unit
-            override fun onSentence(utterance: Utterance?) { events.put(utterance ?: "dropped") }
+            override fun onSentence(sentence: Sentence) { events.put(sentence.utterance) }
+            override fun onUnwritten(what: Unwritten) { events.put("dropped") }
+            override fun onRedone(id: Long, utterance: Utterance?) = Unit
             override fun onError(error: Throwable) { events.put(error) }
         }
-        LoadedEngine(folder, Diarizer({ error("replaced") }), Settings(), listener).use { loaded ->
+        LoadedEngine(folder, SpeechModel.DEFAULTS, Diarizer({ error("replaced") }), Settings(), listener).use { loaded ->
             for (lang in listOf("fr", "hu")) {
                 val audio = readWav(File(folder, "$lang.wav"))
                 for (i in 0..audio.size - CHUNK step CHUNK) loaded.feed(audio.copyOfRange(i, i + CHUNK))

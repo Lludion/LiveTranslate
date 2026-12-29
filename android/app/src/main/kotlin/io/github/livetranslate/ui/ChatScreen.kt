@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -67,7 +68,9 @@ import io.github.livetranslate.AppViewModel
 import io.github.livetranslate.EngineState
 import io.github.livetranslate.Message
 import io.github.livetranslate.R
+import io.github.livetranslate.core.Unwritten
 import io.github.livetranslate.core.Utterance
+import kotlin.math.roundToInt
 
 @Composable
 fun speakerName(vm: AppViewModel, speaker: Int) = vm.names[speaker] ?: stringResource(R.string.speaker_name, speaker)
@@ -91,9 +94,10 @@ fun ChatScreen(vm: AppViewModel, toggleMicrophone: () -> Unit) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
             Header(vm)
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (vm.messages.isEmpty() && !vm.busy) Empty(vm) else Conversation(vm)
+                if (vm.messages.isEmpty() && !vm.busy && vm.unwritten == null) Empty(vm) else Conversation(vm)
                 SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
             }
+            LanguageSwitch(vm)
             Controls(vm, toggleMicrophone) { showPeople = true }
         }
     }
@@ -155,14 +159,16 @@ private fun Conversation(vm: AppViewModel) {
     LaunchedEffect(dragged) { if (dragged) follow = false }
     LaunchedEffect(list) { snapshotFlow { list.canScrollForward }.collect { if (!it) follow = true } }
     val busy = vm.busy
-    LaunchedEffect(vm.messages.size, busy) {
-        val last = vm.messages.size - 1 + if (busy) 1 else 0
+    val unwritten = vm.unwritten
+    LaunchedEffect(vm.messages.size, busy, unwritten) {
+        val last = vm.messages.size - 1 + (if (busy) 1 else 0) + (if (unwritten != null) 1 else 0)
         if (follow && last >= 0) list.animateScrollToItem(last, FAR_BELOW)
     }
     SelectionContainer {
         LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)) {
             items(vm.messages, key = { it.id }) { Bubble(vm, it) }
+            if (unwritten != null) item(key = "unwritten") { UnwrittenNote(unwritten) }
             if (busy) item(key = "busy") { BusyBubble() }
         }
     }
@@ -206,6 +212,41 @@ private fun Bubble(vm: AppViewModel, message: Message) {
         Row(Modifier.padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp)) {
             Text("${u.src.uppercase()} → ${u.tgt.uppercase()} · %.1f s".format(u.latencySeconds), fontSize = 12.sp, color = muted)
             if (u.uncertain) Text(stringResource(R.string.unsure), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = readable(Warning))
+        }
+        if (message.audio != null) {
+            Text(
+                stringResource(if (u.src == "fr") R.string.redo_hungarian else R.string.redo_french),
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { vm.redo(message) }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+/** Says that something was heard but not written, instead of ignoring it silently. */
+@Composable
+private fun UnwrittenNote(what: Unwritten) {
+    val language = stringResource(if (what.language == "fr") R.string.french else R.string.hungarian)
+    Text(stringResource(R.string.unwritten, language, (what.certainty * 100).roundToInt()), Modifier.padding(horizontal = 6.dp),
+        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** Which language to listen for. */
+@Composable
+private fun LanguageSwitch(vm: AppViewModel) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 26.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+        for ((language, label) in listOf("fr" to R.string.french, null to R.string.language_auto, "hu" to R.string.hungarian)) {
+            val selected = vm.language == language
+            val colors = MaterialTheme.colorScheme
+            Text(
+                stringResource(label),
+                Modifier.clip(CircleShape).background(if (selected) colors.primary else colors.surface)
+                    .border(1.dp, if (selected) colors.primary else colors.outlineVariant, CircleShape)
+                    .selectable(selected, role = Role.RadioButton) { vm.chooseLanguage(language) }
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (selected) colors.onPrimary else colors.onSurface,
+            )
         }
     }
 }

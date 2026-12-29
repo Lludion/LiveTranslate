@@ -58,8 +58,8 @@ class MainActivity : ComponentActivity() {
                 LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (!isChangingConfigurations) vm.stopListening() }
                 if (vm.listening || vm.download.running) KeepScreenOn()
 
-                when (vm.screen) {
-                    Screen.Setup -> SetupScreen(vm, ::openAppSettings)
+                when (val screen = vm.screen) {
+                    is Screen.Setup -> SetupScreen(vm, screen, ::openAppSettings)
                     Screen.LockNetwork -> LockNetworkScreen(vm, ::openAppSettings)
                     Screen.Chat -> ChatScreen(vm, ::toggleMicrophone)
                     Screen.Settings -> SettingsScreen(vm, ::openAppSettings)

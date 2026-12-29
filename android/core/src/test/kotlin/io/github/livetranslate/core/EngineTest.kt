@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
 
 class EngineTest {
     private val texts = ArrayDeque<String>()
-    private val sentences = LinkedBlockingQueue<List<Utterance?>>()
+    private val sentences = LinkedBlockingQueue<Any>()
     private val errors = LinkedBlockingQueue<Throwable>()
     private val asked = mutableListOf<Pair<String, String>>()
     private var hungarian = 0.0
@@ -45,7 +45,9 @@ class EngineTest {
         override fun close() = Unit
     }
     private val listener = object : EngineListener {
-        override fun onSentence(utterance: Utterance?) { sentences.put(listOf(utterance)) }
+        override fun onSentence(sentence: Sentence) { sentences.put(sentence) }
+        override fun onUnwritten(what: Unwritten) { sentences.put(what) }
+        override fun onRedone(id: Long, utterance: Utterance?) { sentences.put(id to utterance) }
         override fun onBusy(busy: Boolean) { this@EngineTest.busy = busy }
         override fun onError(error: Throwable) { errors.put(error) }
     }
@@ -63,7 +65,7 @@ class EngineTest {
         hungarian = hu
         texts += recognised
         speak()
-        return sentences.poll(5, TimeUnit.SECONDS)!!.single()
+        return (sentences.poll(5, TimeUnit.SECONDS)!! as? Sentence)?.utterance
     }
 
     @Test fun eachLanguageGetsItsModel() {
@@ -86,6 +88,40 @@ class EngineTest {
         assertEquals("hu", unclear.src)
         assertTrue(unclear.uncertain)
     }
+
+    @Test fun guessesDoNotBecomeAHabit() {
+        for (text in listOf("Igen, köszönöm.", "Nem értem.", "Jól van.")) say(0.6, text) // never sure
+        assertEquals("fr", say(0.4, "Oui, merci.")!!.src)
+    }
+
+    @Test fun triesTheOtherLanguageWhenNothingComesOut() {
+        val said = say(0.6, "", "Oui, merci.")!!
+        assertEquals("fr", said.src)
+        assertEquals(listOf("hu", "fr"), asked.map { it.first })
+        assertNull(say(0.99, "")) // sure of the language: just noise
+        assertEquals(3, asked.size)
+    }
+
+    @Test fun userCanChooseTheLanguage() {
+        engine.language = "fr"
+        val said = say(0.99, "Oui.")!!
+        assertEquals("fr", said.src)
+        assertFalse(said.uncertain)
+    }
+
+    @Test fun sentencesCanBeWrittenAgain() {
+        hungarian = 0.99
+        texts += "Vuzet."
+        speak()
+        val first = sentences.poll(5, TimeUnit.SECONDS) as Sentence
+        texts += "Vous êtes là ?"
+        engine.redo(7, first.audio, "fr", first.utterance.speaker)
+        val (id, again) = sentences.poll(5, TimeUnit.SECONDS) as Pair<*, *>
+        assertEquals(7L, id)
+        assertEquals("[fr-hu] Vous êtes là ?", (again as Utterance).translation)
+    }
+
+    @Test fun internalCodesAreNotText() = assertNull(say(0.0, "<|startoftranscript|><|startoftranscript|>"))
 
     @Test fun previousWordsAreContext() {
         say(0.0, "On part à huit heures.")

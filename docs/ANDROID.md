@@ -25,6 +25,8 @@ download, but the system does not enforce it.
 | Language detection | Whisper's probabilities | a small model that only answers "French or Hungarian?" | it must be known before choosing the model |
 | Live preview | yes | no, three dots | only one model runs at a time, and it works on finished sentences |
 | Context | none | the Hungarian model can be given this person's last sentence (`Settings.contextLength`) | |
+| Wrong language | corrected from the speaker's usual language | the same (guesses no longer count as usual), plus a French / Auto / Hungarian switch and "This was French" under each recent sentence | short words in a room with echo are told apart only 80 to 90 % of the time |
+| Speech without text | ignored | a line says so | a broken model must not look like silence |
 | "⚠ unsure" | low recognition confidence, or language guessed | language guessed | the French model gives no confidence |
 | Conversation | lost when the app closes | kept in the app's private storage until "New conversation" (`ConversationStore`) | |
 | Parameters | in the code | adjustable in the settings screen (`Settings`, `Tuning`) | |
@@ -68,6 +70,10 @@ noise and echo added; long: 40 FLEURS sentences. All are read aloud, which is ea
   the length of the speech plus 5 s loses nothing (`WhisperCpp.MARGIN`).
 - An unrelated previous sentence as context barely disturbs the small Hungarian model (17.5 to 18.0 %), but
   the large one a lot (31.3 to 44.8 % in noise). Whether real context helps is not measured: `contextLength` is 0 by default.
+- **ARM processors differ.** Version 0.1.14 never wrote French on a Pixel 6: ONNX Runtime 1.28 (inside sherpa-onnx 2.0.4)
+  computes 8-bit `MatMulNBits` wrongly on processors with dot product instructions but without `i8mm`. PCs and
+  GitHub's ARM machines do not show it. `models/fix_cohere.py` avoids the operation. Check every new model's *text*
+  on such a processor: `qemu-aarch64-static -cpu cortex-a76` with the aarch64 wheels of sherpa-onnx or onnxruntime.
 - Parakeet slips into English, Russian or Spanish on short phrases and cannot be limited.
 - Translation: the int8 models share 96 % (FR → HU) and 99 % (HU → FR) of their words with the original
   models, on 10 sentences each.
@@ -81,7 +87,8 @@ android/
     SentencePiece, BeamSearch, OrtMarian, OpusTranslator    runs the Opus-MT models
   app/
     ModelStore       the download, and the check that network access is off (only class using the network)
-    SpeechModels     the French model, voice detection and voice prints, through sherpa-onnx
+    Models           the speech models to choose from (settings), and the fixed ones
+    SpeechModels     the chosen sherpa-onnx models, voice detection and voice prints, through sherpa-onnx
     WhisperCpp, src/main/cpp    the detector and the Hungarian model, through whisper.cpp
     Microphone, AppViewModel, MainActivity, ui/
   models/    prepares the model files (Python, runs on GitHub)

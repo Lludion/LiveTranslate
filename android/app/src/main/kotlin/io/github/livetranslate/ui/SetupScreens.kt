@@ -1,5 +1,6 @@
 package io.github.livetranslate.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.livetranslate.AppViewModel
 import io.github.livetranslate.R
+import io.github.livetranslate.Screen
 import io.github.livetranslate.UiText
 import io.github.livetranslate.formatBytes
 
@@ -70,12 +72,19 @@ private fun Body(text: String, color: Color = MaterialTheme.colorScheme.onSurfac
     Text(text, fontSize = 16.sp, lineHeight = 23.sp, color = color)
 
 @Composable
-fun SetupScreen(vm: AppViewModel, openAppSettings: () -> Unit) {
+fun SetupScreen(vm: AppViewModel, setup: Screen.Setup, openAppSettings: () -> Unit) {
+    val extra = setup.extra
+    if (extra != null) BackHandler(onBack = vm::leaveSetup)
     val context = LocalContext.current
-    val total = vm.totalBytes
+    val total = vm.totalBytes(setup)
     val download = vm.download
 
-    Page(stringResource(R.string.setup_title), stringResource(R.string.setup_text, formatBytes(context, total - download.doneBytes))) {
+    val missing = formatBytes(context, total - download.doneBytes)
+
+    Page(
+        if (extra == null) stringResource(R.string.setup_title) else stringResource(extra.title),
+        if (extra == null) stringResource(R.string.setup_text, missing) else stringResource(extra.hint),
+    ) {
         if (download.running || download.doneBytes > 0) {
             LinearProgressIndicator(
                 progress = { (download.doneBytes.toFloat() / total).coerceIn(0f, 1f) },
@@ -106,8 +115,12 @@ fun SetupScreen(vm: AppViewModel, openAppSettings: () -> Unit) {
                 WideButton(stringResource(R.string.open_settings), openAppSettings)
             }
             else -> WideButton(
-                stringResource(R.string.setup_start, formatBytes(context, total - download.doneBytes)), vm::startDownload,
+                stringResource(R.string.setup_start, missing), vm::startDownload,
             )
+        }
+        if (extra != null) {
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = vm::leaveSetup, Modifier.fillMaxWidth()) { Text(stringResource(R.string.setup_back)) }
         }
     }
 }

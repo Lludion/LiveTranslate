@@ -47,11 +47,12 @@ echo "French or Hungarian? ECAPA-TDNN"
 python export_detector.py "$M/detector"
 fi
 
-if missing cohere/; then
+if missing cohere-nano/; then
 echo "French speech: Cohere Transcribe 2 Nano int8"
-mkdir -p "$M/cohere"
+mkdir -p "$M/cohere-nano"
 hf download Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int8 --include "*.onnx*" --include tokens.txt --local-dir "$OUT/cohere"
-mv "$OUT"/cohere/*.onnx* "$OUT/cohere/tokens.txt" "$M/cohere/"
+python fix_cohere.py "$OUT/cohere/decoder.onnx" "$M/cohere-nano/decoder.onnx"
+mv "$OUT"/cohere/encoder.onnx* "$OUT/cohere/tokens.txt" "$M/cohere-nano/"
 fi
 
 if missing whisper-hu-small/; then

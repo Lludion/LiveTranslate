@@ -45,6 +45,12 @@ class DiarizerTest {
         assertEquals(3, restarted.commit(who(-1f, 0f), "fr"))
     }
 
+    @Test fun correctionsChangeTheUsualLanguage() {
+        repeat(2) { say(1f, 0f, lang = "hu") }
+        repeat(2) { diarizer.correct(1, "hu", "fr") }
+        assertEquals("fr", diarizer.usualLang(1))
+    }
+
     @Test fun usualLanguageNeedsTwoUtterances() {
         say(1f, 0f, lang = "hu")
         assertNull(diarizer.usualLang(1))

@@ -17,6 +17,8 @@ object BeamSearch {
     fun decode(
         decoding: Decoding, start: Int, eos: Int, pad: Int,
         beams: Int, maxNew: Int, noRepeatNgram: Int = 4,
+        /** Tokens that are never chosen. */
+        banned: IntArray = IntArray(0),
     ): IntArray {
         var running = listOf(Beam(intArrayOf(start), 0.0))
         var parents = intArrayOf(0)
@@ -30,6 +32,7 @@ object BeamSearch {
             running.forEachIndexed { b, beam ->
                 val lp = logProbs[b]
                 lp[pad] = Float.NEGATIVE_INFINITY
+                for (t in banned) lp[t] = Float.NEGATIVE_INFINITY
                 banRepeats(beam.tokens, lp, noRepeatNgram)
                 for (t in lp.indices) if (lp[t] != Float.NEGATIVE_INFINITY) top.offer(beam.score + lp[t], b, t)
             }

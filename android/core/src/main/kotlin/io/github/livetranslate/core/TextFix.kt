@@ -27,11 +27,15 @@ object TextFix {
 
     fun splitSentences(text: String): List<String> = SENTENCE_END.split(text).filter { it.isNotBlank() }
 
+    /** Pieces of code or markup rather than of a sentence. */
+    fun isMarkup(piece: String): Boolean = piece.any { it in "_<>#|@{}[]\\^~=*&♪" } || piece.trim('▁') == "BAR"
+
     fun isEmpty(text: String): Boolean = text.trim(' ', '.', '!', '?', '…').length < 2
 
     fun isHallucination(text: String): Boolean {
         val t = text.lowercase()
-        return isEmpty(text) || HALLUCINATIONS.any { it in t }
+        // "<|": a model that writes its internal codes instead of words.
+        return isEmpty(text) || "<|" in t || HALLUCINATIONS.any { it in t }
     }
 
     fun compressionRatio(text: String): Double {

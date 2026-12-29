@@ -47,6 +47,9 @@ class Hallucinations(unittest.TestCase):
         self.assertTrue(is_hallucination("Köszönöm a figyelmet!"))
         self.assertFalse(is_hallucination("Merci."))
 
+    def test_internal_codes(self):
+        self.assertTrue(is_hallucination("<|startoftranscript|><|startoftranscript|>"))
+
 
 if __name__ == "__main__":
     unittest.main()

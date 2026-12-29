@@ -14,8 +14,8 @@ diarization, shown as a phone-style chat. Everything runs locally; no cloud APIs
   and the NLLB fallback for other languages (hit MemoryError on the dev PC; now fails gracefully).
 - `android/`: **DaelluTranslate**, native Kotlin app (the package stays `io.github.livetranslate`: changing it
   would make phones download the models again), FR ⇄ HU only. Pipeline, download and screens are tested in CI on an
-  emulator with the real models. **Not yet verified on a real phone**: speed, microphone, and the
-  check that GrapheneOS's Network permission is off. Read [docs/ANDROID.md](docs/ANDROID.md) first.
+  emulator with the real models. Tried on a Pixel 6 (0.1.14): Hungarian works in ~1 s, French failed (fixed since, not yet retried). **Not yet verified
+  on a real phone**: the check that GrapheneOS's Network permission is off. Read [docs/ANDROID.md](docs/ANDROID.md) first.
   One speech model per language (Cohere Nano for French through sherpa-onnx, a Hungarian Whisper through whisper.cpp),
   chosen by a small language detector; one worker thread, so only one model runs at a time. No live preview.
 - `ios/`: does not exist yet. The goal is a native iPhone 15 Pro app with bundled models: read
@@ -91,6 +91,8 @@ The previous defaults (NLLB for everything, WavLM speakers) remain available thr
 
 - Android: regular expressions must avoid `\b`, `\w` and `(?U)`, which behave differently on Android and
   on the JVM. Never check the INTERNET permission directly: GrapheneOS always reports it as granted.
+- Android: the emulator and GitHub's ARM runners do not have the Pixel 6's kind of processor (dot product without i8mm),
+  where ONNX Runtime 1.28 breaks some int8 models: see docs/ANDROID.md, "ARM processors differ".
 - Opus-MT's `.bin` checkpoints are in an old format: `android/models` pins torch 2.8, the version that
   still opens them with `weights_only=True`. Do not switch that protection off to upgrade.
 

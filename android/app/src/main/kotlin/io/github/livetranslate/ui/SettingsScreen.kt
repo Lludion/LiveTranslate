@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -41,10 +42,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.livetranslate.AppViewModel
+import io.github.livetranslate.FixedModel
 import io.github.livetranslate.MicMode
 import io.github.livetranslate.R
+import io.github.livetranslate.SpeechModel
 import io.github.livetranslate.Tuning
 import io.github.livetranslate.core.Settings
+import io.github.livetranslate.formatBytes
 import kotlin.math.roundToInt
 
 @Composable
@@ -63,6 +67,8 @@ fun SettingsScreen(vm: AppViewModel, openAppSettings: () -> Unit) {
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                 Hint(stringResource(R.string.settings_live))
+
+                Models(vm)
 
                 Heading(R.string.mic_mode)
                 for (mode in MicMode.entries) {
@@ -110,6 +116,39 @@ private fun Choice(title: String, hint: String, selected: Boolean, onClick: () -
         Column {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             Hint(hint)
+        }
+    }
+}
+
+/** What works behind the scenes: the speech models, to choose from, and the fixed ones. */
+@Composable
+private fun Models(vm: AppViewModel) {
+    val context = LocalContext.current
+    vm.storeVersion // redraws when files come or go
+    for ((language, title) in listOf("fr" to R.string.models_french, "hu" to R.string.models_hungarian)) {
+        Heading(title)
+        for (model in SpeechModel.of(language)) {
+            val used = model == vm.models.french || model == vm.models.hungarian
+            val size = vm.size(listOf(model.folder))
+            val present = vm.present(listOf(model.folder))
+            val state = when {
+                used -> stringResource(R.string.model_used, formatBytes(context, size))
+                present == size -> stringResource(R.string.model_ready, formatBytes(context, size))
+                present > 0 -> stringResource(R.string.model_partial, formatBytes(context, present), formatBytes(context, size))
+                else -> stringResource(R.string.model_missing, formatBytes(context, size))
+            }
+            Choice(stringResource(model.title), stringResource(model.hint) + "\n" + state, used) { vm.chooseModel(model) }
+            if (present > 0 && model.folder !in vm.models.folders) {
+                TextButton(onClick = { vm.deleteModel(model) }) { Text(stringResource(R.string.model_delete, stringResource(model.title))) }
+            }
+        }
+    }
+    Heading(R.string.models_fixed)
+    for (model in FixedModel.entries) {
+        Column(Modifier.padding(vertical = 5.dp)) {
+            Text(stringResource(model.job), fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground)
+            Hint(stringResource(model.title) + " · " + formatBytes(context, vm.size(model.files)))
         }
     }
 }

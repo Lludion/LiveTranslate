@@ -23,7 +23,8 @@ def split_sentences(text):
 
 def is_hallucination(text):
     t = text.lower().strip(" .!?…")
-    return len(t) < 2 or any(h in t for h in HALLUCINATIONS)
+    # "<|": a model that writes its internal codes instead of words.
+    return len(t) < 2 or "<|" in t or any(h in t for h in HALLUCINATIONS)
 
 
 def compression_ratio(text):

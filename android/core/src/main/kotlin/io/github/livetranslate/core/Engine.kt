@@ -26,13 +26,25 @@ data class Utterance(
     val text: String,
     val translation: String,
     val speaker: Int,
+    /** The language was not clear from the sound. */
     val uncertain: Boolean,
     val latencySeconds: Double,
 )
 
+/** Speech that gave no usable text. */
+class Unwritten(val language: String, val certainty: Double)
+
+/** A finished sentence with its sound, to be able to write it again in the other language. */
+class Sentence(val utterance: Utterance, val audio: FloatArray)
+
 interface EngineListener {
-    /** Finished sentence, or null when it was dropped as noise. */
-    fun onSentence(utterance: Utterance?)
+    fun onSentence(sentence: Sentence)
+
+    /** Something was heard, but no words came out: usually noise. */
+    fun onUnwritten(what: Unwritten)
+
+    /** The answer to [Engine.redo]; null when no words came out. */
+    fun onRedone(id: Long, utterance: Utterance?)
 
     /** True while speech is being heard or written down. */
     fun onBusy(busy: Boolean)
@@ -57,7 +69,10 @@ class Engine(
     private val listener: EngineListener,
     settings: Settings = Settings(),
 ) : AutoCloseable {
-    private class Job(val audio: FloatArray, val conversation: Int)
+    /** [language] is set when the user chose it; [redo] and [speaker] when a sentence is written again. */
+    private class Job(
+        val audio: FloatArray, val conversation: Int, val language: String?, val redo: Long? = null, val speaker: Int = 0,
+    )
 
     private val jobs = LinkedBlockingQueue<Job>()
 
@@ -70,9 +85,11 @@ class Engine(
     private var speaking = false
 
     private val segmenter = Segmenter(vad, resetVad, onFinal = {
-        pending.incrementAndGet()
-        jobs.put(Job(it, conversation))
+        add(Job(it, conversation, language))
     })
+
+    /** "fr" or "hu" when everybody speaks that language, null to detect it for every sentence. */
+    @Volatile var language: String? = null
 
     /** Can be changed while listening. */
     @Volatile var settings: Settings = settings
@@ -118,6 +135,16 @@ class Engine(
         }
     }
 
+    /** Writes a sentence again, in [language]. */
+    fun redo(id: Long, audio: FloatArray, language: String, speaker: Int) =
+        add(Job(audio, conversation, language, id, speaker))
+
+    private fun add(job: Job) {
+        pending.incrementAndGet()
+        jobs.put(job)
+        reportBusy()
+    }
+
     fun flush() {
         segmenter.flush()
         speaking = false
@@ -134,28 +161,51 @@ class Engine(
 
     private fun process(job: Job) {
         val t0 = System.nanoTime()
-        val match = diarizer.identify(job.audio)
+        fun seconds() = (System.nanoTime() - t0) / 1e9
+        if (job.redo != null) {
+            val lang = job.language!!
+            val text = recognize(job.audio, lang, "")
+            val utterance = if (isNoise(text)) null else
+                Utterance(lang, other(lang), text, translate(text, lang), job.speaker, uncertain = false, seconds())
+            if (job.conversation != conversation) return
+            if (utterance != null) diarizer.correct(job.speaker, other(lang), lang)
+            return listener.onRedone(job.redo, utterance)
+        }
 
-        val probabilities = detector.detect(job.audio)
-        val heard = probabilities.maxByOrNull { it.value }!!
-        val sure = heard.value >= settings.languageSure
+        val match = diarizer.identify(job.audio)
+        val heard = job.language?.let { it to 1.0 } ?: detector.detect(job.audio).maxByOrNull { it.value }!!.toPair()
+        val sure = heard.second >= settings.languageSure
         // When the sound is not clear, the language this person usually speaks is the better guess.
-        val lang = if (sure) heard.key else diarizer.usualLang(match.speaker) ?: heard.key
-        val tgt = if (lang == "fr") "hu" else "fr"
+        var lang = if (sure) heard.first else diarizer.usualLang(match.speaker) ?: heard.first
 
         val context = lastWords(before[match.speaker to lang].orEmpty(), settings.contextLength)
         var text = recognize(job.audio, lang, context)
         // Context can make a model repeat it or stop too early: then try without.
         if (context.isNotEmpty() && (isNoise(text) || text in context)) text = recognize(job.audio, lang, "")
-        if (isNoise(text)) return emit(job, null)
+        if (isNoise(text) && !sure) { // maybe it was the other language
+            val second = recognize(job.audio, other(lang), "")
+            if (!isNoise(second)) {
+                lang = other(lang)
+                text = second
+            }
+        }
+        if (isNoise(text)) {
+            if (!closed && job.conversation == conversation) listener.onUnwritten(Unwritten(lang, heard.second))
+            return
+        }
 
-        val translation = translator.translate(text, lang, tgt, settings.translationBeams)
-        if (job.conversation != conversation) return // cleared meanwhile
-        val speaker = diarizer.commit(match, lang)
+        val translation = translate(text, lang)
+        if (closed || job.conversation != conversation) return // cleared meanwhile
+        val speaker = diarizer.commit(match, if (sure) lang else null)
         before[speaker to lang] = text
-        emit(job, Utterance(lang, tgt, text, translation, speaker, uncertain = !sure,
-            latencySeconds = (System.nanoTime() - t0) / 1e9))
+        listener.onSentence(Sentence(
+            Utterance(lang, other(lang), text, translation, speaker, uncertain = !sure, seconds()), job.audio))
     }
+
+    private fun other(lang: String) = if (lang == "fr") "hu" else "fr"
+
+    private fun translate(text: String, lang: String) =
+        translator.translate(text, lang, other(lang), settings.translationBeams)
 
     private fun recognize(audio: FloatArray, lang: String, context: String) =
         TextFix.collapseRepeats(recognizer.transcribe(audio, lang, context, settings.speechBeams))
@@ -166,10 +216,6 @@ class Engine(
 
     private fun isNoise(text: String) =
         TextFix.isHallucination(text) || TextFix.compressionRatio(text) > settings.maxRepetition
-
-    private fun emit(job: Job, utterance: Utterance?) {
-        if (!closed && job.conversation == conversation) listener.onSentence(utterance)
-    }
 
     /** Waits for the sentence in progress, then frees the models. */
     override fun close() {

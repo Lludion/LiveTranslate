@@ -15,7 +15,7 @@ import soundfile as sf
 
 url, out = sys.argv[1:3]
 for f in json.load(urllib.request.urlopen(f"{url}/models.json"))["files"]:
-    if f["path"].split("/")[0] in ("language", "parakeet", "whisper", "whisper-hu"):  # for older versions of the app
+    if f["path"].split("/")[0] in ("language", "whisper", "cohere", "parakeet", "whisper-hu"):  # not used by the tests
         continue
     path = os.path.join(out, f["path"])
     os.makedirs(os.path.dirname(path), exist_ok=True)

@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.annotation.RequiresPermission
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +18,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.livetranslate.core.Diarizer
 import io.github.livetranslate.core.EngineListener
+import io.github.livetranslate.core.Sentence
 import io.github.livetranslate.core.Settings
+import io.github.livetranslate.core.Unwritten
 import io.github.livetranslate.core.Utterance
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -31,14 +34,15 @@ import java.io.File
 import java.io.IOException
 import kotlin.concurrent.thread
 
-data class Message(val id: Long, val utterance: Utterance, val speaker: Int)
+/** [audio] is only there for the last sentences, to write them again in the other language. */
+data class Message(val id: Long, val utterance: Utterance, val speaker: Int, val audio: FloatArray? = null)
 
 /** Text shown to the user: a string resource with its arguments. */
 class UiText(@param:StringRes val id: Int, vararg val args: Any)
 
 sealed interface Screen {
-    /** The download of the models. */
-    data object Setup : Screen
+    /** The download of the models: all that is needed to start, or [extra], chosen in the settings. */
+    data class Setup(val extra: SpeechModel? = null) : Screen
 
     /** Asks the user to take the network permission away. */
     data object LockNetwork : Screen
@@ -58,9 +62,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val store = ModelStore(app)
 
-    var screen by mutableStateOf<Screen>(Screen.Setup)
+    var screen by mutableStateOf<Screen>(Screen.Setup())
         internal set
-    var download by mutableStateOf(Download(store.downloadedBytes()))
+    /** The speech model of each language. */
+    var models by mutableStateOf(savedModels())
+        private set
+
+    var download by mutableStateOf(Download(store.downloadedBytes(models.folders)))
+        private set
+
+    /** "fr" or "hu" when only that language is spoken, null to detect it. Back to null at every start. */
+    var language by mutableStateOf<String?>(null)
+        private set
+
+    /** The last thing heard that gave no text, until the next sentence. */
+    var unwritten by mutableStateOf<Unwritten?>(null)
+        private set
+
+    /** Changes whenever files were added or deleted: read it to be redrawn. */
+    var storeVersion by mutableIntStateOf(0)
         private set
 
     var networkBlocked by mutableStateOf(ModelStore.isNetworkBlocked())
@@ -102,11 +122,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     internal val listener = object : EngineListener {
         override fun onBusy(busy: Boolean) = onMain { this@AppViewModel.busy = busy }
 
-        override fun onSentence(utterance: Utterance?) = onMain {
-            val speaker = utterance?.speaker ?: return@onMain
+        override fun onSentence(sentence: Sentence) = onMain {
+            unwritten = null
+            val speaker = sentence.utterance.speaker
             if (speaker !in speakers) speakers += speaker
-            messages += Message((messages.lastOrNull()?.id ?: 0) + 1, utterance, speaker)
+            messages += Message((messages.lastOrNull()?.id ?: 0) + 1, sentence.utterance, speaker, sentence.audio)
+            val old = messages.lastIndex - KEPT_AUDIO
+            if (old >= 0) messages[old] = messages[old].copy(audio = null)
             saveConversation()
+        }
+
+        override fun onUnwritten(what: Unwritten) = onMain { unwritten = what }
+
+        override fun onRedone(id: Long, utterance: Utterance?) = onMain {
+            val i = messages.indexOfFirst { it.id == id }
+            when {
+                i < 0 -> Unit
+                utterance == null -> notice = UiText(R.string.redo_failed)
+                else -> {
+                    messages[i] = messages[i].copy(utterance = utterance)
+                    saveConversation()
+                }
+            }
         }
 
         override fun onError(error: Throwable) {
@@ -128,12 +165,59 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             diarizer.restore(it.voices)
         }
         store.deleteUnused()
-        if (store.isInstalled) enterChat()
+        if (store.isInstalled(models.folders)) enterChat()
     }
 
     // ---------- download and network permission ----------
 
-    val totalBytes get() = store.totalBytes
+    private fun savedModels(): SpeechModel.Choice {
+        val names = listOf(PREF_FRENCH, PREF_HUNGARIAN).map { prefs.getString(it, null) }
+        return SpeechModel.entries.filter { it.name in names }.fold(SpeechModel.DEFAULTS) { choice, m -> choice.with(m) }
+    }
+
+    /** The models that the screen [setup] is about, in use once they are there. */
+    private fun wanted(setup: Screen.Setup) = setup.extra?.let(models::with) ?: models
+
+    fun totalBytes(setup: Screen.Setup) = store.totalBytes(wanted(setup).folders)
+
+    fun size(groups: Collection<String>) = store.size(groups)
+
+    fun present(groups: Collection<String>) = store.present(groups)
+
+    /** Uses [model] from now on, after downloading it if necessary. */
+    fun chooseModel(model: SpeechModel) {
+        val choice = models.with(model)
+        if (choice == models) return
+        if (!store.isInstalled(choice.folders)) {
+            download = Download(store.downloadedBytes(choice.folders))
+            networkBlocked = ModelStore.isNetworkBlocked()
+            screen = Screen.Setup(model)
+            return
+        }
+        useModels(choice)
+        loadEngine()
+    }
+
+    private fun useModels(choice: SpeechModel.Choice) {
+        models = choice
+        prefs.edit { putString(PREF_FRENCH, choice.french.name).putString(PREF_HUNGARIAN, choice.hungarian.name) }
+    }
+
+    /** Frees the space of a model that is not in use. */
+    fun deleteModel(model: SpeechModel) {
+        if (model.folder in models.folders) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { store.delete(model.folder) }
+            storeVersion++
+        }
+    }
+
+    /** Back to the settings without the additional model. What is already there of it is kept. */
+    fun leaveSetup() {
+        pauseDownload()
+        storeVersion++
+        screen = Screen.Settings
+    }
 
     /** Called whenever the user comes back to the app, maybe from the system settings. */
     fun refreshNetwork() {
@@ -143,10 +227,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startDownload() {
         if (downloadJob?.isActive == true) return
-        download = Download(store.downloadedBytes(), running = true)
+        val setup = screen as? Screen.Setup ?: return
+        val choice = wanted(setup)
+        download = Download(store.downloadedBytes(choice.folders), running = true)
         downloadJob = viewModelScope.launch {
             val error = try {
-                store.download { done ->
+                store.download(choice.folders) { done ->
                     viewModelScope.launch {
                         if (download.running) {
                             download = Download(done ?: download.doneBytes, running = true, checking = done == null)
@@ -167,9 +253,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 UiText(R.string.error_network)
             }
             networkBlocked = ModelStore.isNetworkBlocked()
-            download = Download(store.downloadedBytes(), error = error)
+            download = Download(store.downloadedBytes(choice.folders), error = error)
             if (error == null) {
                 prefs.edit { remove(PREF_NETWORK_KEPT) }
+                useModels(choice)
+                storeVersion++
                 enterChat()
             }
         }
@@ -177,7 +265,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pauseDownload() {
         downloadJob?.cancel()
-        download = Download(store.downloadedBytes())
+        (screen as? Screen.Setup)?.let { download = Download(store.downloadedBytes(wanted(it).folders)) }
     }
 
     /** The user keeps the network permission, or the phone cannot remove it. */
@@ -200,13 +288,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             loading.withLock {
                 val old = loaded
+                val choice = models
                 loaded = null
                 engineState = try {
                     loaded = withContext(Dispatchers.IO) {
                         old?.close()
-                        LoadedEngine(store.folder, diarizer, settings, listener)
+                        LoadedEngine(store.folder, choice, diarizer, settings, listener)
                     }
-                    loaded?.settings = settings // may have changed while loading
+                    // May have changed while loading.
+                    loaded?.settings = settings
+                    loaded?.language = language
                     EngineState.Ready
                 } catch (e: Exception) {
                     Log.e(TAG, "Cannot load the models", e)
@@ -244,7 +335,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loaded?.flush()
     }
 
+    fun chooseLanguage(value: String?) {
+        language = value
+        loaded?.language = value
+    }
+
+    /** The app took a sentence for the wrong language: writes it again in the other one. */
+    fun redo(message: Message) {
+        val audio = message.audio ?: return
+        val engine = loaded ?: return
+        engine.redo(message.id, audio, message.utterance.tgt, message.speaker)
+    }
+
     fun newConversation() {
+        unwritten = null
         loaded?.newConversation() ?: diarizer.reset()
         clearConversation()
         saveConversation()
@@ -312,5 +416,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val TAG = "LiveTranslate"
         const val PREF_MIC = "microphone"
         const val PREF_NETWORK_KEPT = "network_kept"
+        const val PREF_FRENCH = "french_model"
+        const val PREF_HUNGARIAN = "hungarian_model"
+
+        /** Sentences whose sound stays in memory: about 25 MB at most. */
+        const val KEPT_AUDIO = 30
     }
 }

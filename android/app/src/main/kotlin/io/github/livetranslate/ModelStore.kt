@@ -30,7 +30,13 @@ sealed class DownloadException(message: String) : Exception(message) {
  * APK (assets/models.json), so a tampered or damaged download is never used.
  */
 class ModelStore(context: Context) {
-    private class ModelFile(val path: String, val asset: String, val bytes: Long, val sha256: String)
+    private class ModelFile(val path: String, val asset: String, val bytes: Long, val sha256: String) {
+        /** What the file belongs to: its folder, or the file itself. */
+        val group get() = path.substringBefore('/')
+    }
+
+    /** The groups needed whatever models are chosen. */
+    private val always = FixedModel.entries.flatMap { it.files }.toSet()
 
     val folder = File(context.filesDir, "models")
 
@@ -41,7 +47,7 @@ class ModelStore(context: Context) {
             list.getJSONObject(i).run {
                 ModelFile(getString("path"), getString("asset"), getLong("bytes"), getString("sha256"))
             }
-        }.filter { it.path.substringBefore('/') !in UNUSED }
+        }
     }
 
     private fun target(f: ModelFile) = File(folder, f.path)
@@ -50,30 +56,44 @@ class ModelStore(context: Context) {
     /** A file only gets its final name once its checksum was right. */
     private fun isInstalled(f: ModelFile) = target(f).length() == f.bytes
 
-    val isInstalled get() = files.all(::isInstalled)
+    // Below, [folders] are those of the chosen speech models; what is always needed is added.
+    private fun needed(folders: Set<String>) = files.filter { it.group in folders || it.group in always }
 
-    val totalBytes get() = files.sumOf { it.bytes }
+    fun isInstalled(folders: Set<String>) = needed(folders).all(::isInstalled)
 
-    fun downloadedBytes() =
+    fun totalBytes(folders: Set<String>) = needed(folders).sumOf { it.bytes }
+
+    fun downloadedBytes(folders: Set<String>) = downloaded(needed(folders))
+
+    /** Size and downloaded part of single groups, for the settings. */
+    fun size(groups: Collection<String>) = files.filter { it.group in groups }.sumOf { it.bytes }
+
+    fun present(groups: Collection<String>) = downloaded(files.filter { it.group in groups })
+
+    fun delete(folder: String) {
+        File(this.folder, folder).deleteRecursively()
+    }
+
+    private fun downloaded(files: List<ModelFile>) =
         files.sumOf { if (isInstalled(it)) it.bytes else part(it).length().coerceAtMost(it.bytes) }
 
     /**
      * Downloads what is missing, resuming where it stopped. [onProgress] gets the bytes present so
      * far, or null while a finished file is being checked.
      */
-    suspend fun download(onProgress: (Long?) -> Unit) = withContext(Dispatchers.IO) {
-        val needed = totalBytes - downloadedBytes()
+    suspend fun download(folders: Set<String>, onProgress: (Long?) -> Unit) = withContext(Dispatchers.IO) {
+        val missing = totalBytes(folders) - downloadedBytes(folders)
         folder.mkdirs()
-        if (folder.usableSpace < needed + SPARE_BYTES) throw DownloadException.NoSpace(needed + SPARE_BYTES)
+        if (folder.usableSpace < missing + SPARE_BYTES) throw DownloadException.NoSpace(missing + SPARE_BYTES)
 
-        for (f in files) {
+        for (f in needed(folders)) {
             if (isInstalled(f)) continue
             target(f).parentFile?.mkdirs()
             var failures = 0
             while (part(f).length() != f.bytes) {
                 val before = part(f).length()
                 try {
-                    fetch(f) { onProgress(downloadedBytes()) }
+                    fetch(f) { onProgress(downloadedBytes(folders)) }
                 } catch (e: IOException) {
                     currentCoroutineContext().ensureActive()
                     if (part(f).length() > before) failures = 0
@@ -143,11 +163,22 @@ class ModelStore(context: Context) {
     }
 
     /** Frees the space of files that only an earlier version of the app needed. */
-    fun deleteUnused() = UNUSED.forEach { File(folder, it).deleteRecursively() }
+    fun deleteUnused() {
+        // Version 0.1.14 already downloaded most of the French model: only its decoder has changed.
+        val nano = File(folder, SpeechModel.COHERE_NANO.folder)
+        for (name in listOf("encoder.onnx", "encoder.onnx.data", "tokens.txt")) {
+            val old = File(folder, "cohere/$name")
+            if (old.exists() && !File(nano, name).exists()) {
+                nano.mkdirs()
+                old.renameTo(File(nano, name))
+            }
+        }
+        UNUSED.forEach { File(folder, it).deleteRecursively() }
+    }
 
     companion object {
-        /** Still published for versions up to 0.1.12. */
-        private val UNUSED = setOf("language", "parakeet", "whisper", "whisper-hu")
+        /** Only used by versions up to 0.1.14. "cohere" fails on the Pixel 6's processor: see docs/ANDROID.md. */
+        private val UNUSED = setOf("language", "whisper", "cohere")
         private const val SPARE_BYTES = 200_000_000L
 
         /**

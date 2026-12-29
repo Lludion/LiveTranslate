@@ -16,6 +16,9 @@ class OpusTranslator(folder: File, load: (File, MarianConfig) -> Seq2Seq) : Auto
     private val ids = HashMap<String, Int>(pieces.size * 2).apply { pieces.forEachIndexed { i, p -> put(p, i) } }
     private val model = load(folder, config)
 
+    /** Leftovers of its training texts ("__BAR__", "<", "#"…), which nobody says. */
+    private val junk = pieces.indices.filter { it != config.eos && TextFix.isMarkup(pieces[it]) }.toIntArray()
+
     fun tokenize(text: String): IntArray =
         (spm.encode(text).map { ids[it] ?: config.unk } + config.eos).toIntArray()
 
@@ -24,7 +27,7 @@ class OpusTranslator(folder: File, load: (File, MarianConfig) -> Seq2Seq) : Auto
 
     fun generate(source: IntArray, beams: Int): IntArray = model.start(source).use {
         BeamSearch.decode(it, config.start, config.eos, config.pad, beams,
-            maxNew = minOf(2 * source.size + 10, config.maxPositions - 1))
+            maxNew = minOf(2 * source.size + 10, config.maxPositions - 1), banned = junk)
     }
 
     /** Sentence by sentence: the model drops or loops parts of longer inputs. */

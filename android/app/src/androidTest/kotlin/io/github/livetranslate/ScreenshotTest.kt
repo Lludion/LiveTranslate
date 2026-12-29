@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.livetranslate.core.SAMPLE_RATE
+import io.github.livetranslate.core.Sentence
 import io.github.livetranslate.core.Utterance
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,13 +43,14 @@ class ScreenshotTest {
             }
             shoot("3-empty")
 
+            fun say(u: Utterance) = vm.listener.onSentence(Sentence(u, FloatArray(SAMPLE_RATE)))
             with(vm.listener) {
-                onSentence(utterance("fr", 1, "Bonjour ! Tu as bien dormi ?", "Jó reggelt! Jól aludtál?"))
-                onSentence(utterance("hu", 2, "Igen, köszönöm. És te?", "Oui, merci. Et toi ?"))
-                onSentence(utterance("fr", 1, "Très bien. On part vers huit heures pour la gare ?", "Nagyon jól. Nyolc körül indulunk a pályaudvarra?"))
-                onSentence(utterance("hu", 3, "Szerintem jobb lenne fél nyolckor, mert sok a forgalom.",
+                say(utterance("fr", 1, "Bonjour ! Tu as bien dormi ?", "Jó reggelt! Jól aludtál?"))
+                say(utterance("hu", 2, "Igen, köszönöm. És te?", "Oui, merci. Et toi ?"))
+                say(utterance("fr", 1, "Très bien. On part vers huit heures pour la gare ?", "Nagyon jól. Nyolc körül indulunk a pályaudvarra?"))
+                say(utterance("hu", 3, "Szerintem jobb lenne fél nyolckor, mert sok a forgalom.",
                     "Je pense qu'il vaudrait mieux à sept heures et demie, parce qu'il y a beaucoup de circulation."))
-                onSentence(utterance("hu", 2, "Rendben.", "D'accord.", uncertain = true))
+                say(utterance("hu", 2, "Rendben.", "D'accord.", uncertain = true))
                 onBusy(true)
             }
             shoot("4-chat")

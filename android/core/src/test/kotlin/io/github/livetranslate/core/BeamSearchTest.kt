@@ -34,6 +34,11 @@ class BeamSearchTest {
         assertArrayEquals(intArrayOf(3, 5), decode(4, table))
     }
 
+    @Test fun bannedTokensAreNeverChosen() {
+        val table = mapOf(START to mapOf(2 to 0.9, 3 to 0.1), 2 to mapOf(EOS to 1.0), 3 to mapOf(EOS to 1.0))
+        assertArrayEquals(intArrayOf(3), BeamSearch.decode(Markov(table), START, EOS, START, 2, 10, banned = intArrayOf(2)))
+    }
+
     @Test fun repeatedNgramsAreBlocked() {
         // 2 -> 3 -> 2 -> 3 … forever, unless the repetition ban forces the way out.
         val table = mapOf(START to mapOf(2 to 1.0), 2 to mapOf(3 to 0.9, EOS to 0.1), 3 to mapOf(2 to 0.9, EOS to 0.1))

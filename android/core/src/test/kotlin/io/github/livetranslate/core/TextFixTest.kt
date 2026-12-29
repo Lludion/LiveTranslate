@@ -44,6 +44,13 @@ class TextFixTest {
         assertFalse(TextFix.isHallucination("Merci."))
     }
 
+    @Test fun internalCodes() = assertTrue(TextFix.isHallucination("<|startoftranscript|><|startoftranscript|>"))
+
     @Test fun splitsSentences() =
         assertEquals(listOf("Oui.", "Et toi ?", "Bien"), TextFix.splitSentences("Oui. Et toi ? Bien"))
+
+    @Test fun markup() {
+        for (piece in listOf("___", "▁_", "BAR", "▁<", "▁#1", "♪", "&")) assertTrue(piece, TextFix.isMarkup(piece))
+        for (piece in listOf("▁bar", "▁Bar", "'", "▁–", "%", "-", "▁(", "ő")) assertFalse(piece, TextFix.isMarkup(piece))
+    }
 }

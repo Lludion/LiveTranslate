@@ -15,6 +15,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DownloadTest {
     private val store = ModelStore(InstrumentationRegistry.getInstrumentation().targetContext)
+    private val folders = SpeechModel.DEFAULTS.folders
 
     @After fun cleanUp() {
         store.folder.deleteRecursively()
@@ -22,16 +23,16 @@ class DownloadTest {
 
     @Test fun downloadResumesAfterAnInterruption() = runBlocking {
         assertFalse("this phone allows network access", ModelStore.isNetworkBlocked())
-        withTimeoutOrNull(4000) { store.download {} }
-        val kept = store.downloadedBytes()
+        withTimeoutOrNull(4000) { store.download(folders) {} }
+        val kept = store.downloadedBytes(folders)
         assertTrue("nothing was kept", kept > 0)
-        assertFalse(store.isInstalled)
+        assertFalse(store.isInstalled(folders))
 
         var first: Long? = null
-        store.download { if (first == null) first = it }
+        store.download(folders) { if (first == null) first = it }
         println("RESULT download: $kept bytes kept, continued at $first")
         assertTrue("started again from zero", first == null || first!! >= kept)
-        assertTrue(store.isInstalled)
-        assertEquals(store.totalBytes, store.downloadedBytes())
+        assertTrue(store.isInstalled(folders))
+        assertEquals(store.totalBytes(folders), store.downloadedBytes(folders))
     }
 }

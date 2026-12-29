@@ -60,16 +60,25 @@ class Diarizer(
         }
     }
 
+    /** [lang] is null when the language was only a guess: a guess must not become a habit. */
     @Synchronized
-    fun commit(match: Match, lang: String): Int {
+    fun commit(match: Match, lang: String?): Int {
         var id = match.speaker
         val known = id?.let { voices[it] }
         val voice = when {
             known == null -> Voice(match.embedding.copyOf()).also { id = nextId++; voices[id!!] = it }
             else -> known.also { if (match.reliable) add(it.sum, match.embedding) }
         }
-        voice.langs.merge(lang, 1, Int::plus)
+        if (lang != null) voice.langs.merge(lang, 1, Int::plus)
         return id!!
+    }
+
+    /** The user said that a sentence of [speaker] was in [lang], not in [wrong]. */
+    @Synchronized
+    fun correct(speaker: Int, wrong: String, lang: String) {
+        val langs = voices[speaker]?.langs ?: return
+        langs.computeIfPresent(wrong) { _, n -> if (n > 1) n - 1 else null }
+        langs.merge(lang, 1, Int::plus)
     }
 
     /** The language this speaker has used most, once they have spoken at least twice. */
