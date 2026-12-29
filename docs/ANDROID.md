@@ -6,7 +6,7 @@ Android 10 or later and about 8 GB of RAM.
 
 ## Install
 
-1. On GitHub: **Actions → Android → latest green run → Artifacts → DaelluTranslate-apk**. Unzip it.
+1. On GitHub: **Actions → Android → latest green run (or Run workflow, to build a new one) → Artifacts → DaelluTranslate-apk**. Unzip it.
 2. Copy `DaelluTranslate.apk` to the phone and open it.
    On GrapheneOS, leave **Network** allowed in the install dialog: the first start needs it.
 3. Open the app and download the models (about 1.2 GB, once). It continues where it stopped if interrupted.
@@ -104,10 +104,11 @@ audio thread, because it has to hear when somebody starts speaking.
 
 ## Build
 
-GitHub does everything, nothing needs to be installed:
+GitHub builds the APK, nothing needs to be installed. Nothing starts by itself: Actions is used by hand, sparingly, and only
+for builds.
 
 - `android.yml` runs the tests, builds the APK, then runs the complete pipeline on an emulated phone
-  with real recordings. Put `[screenshots]` in the commit message to refresh the pictures in `docs/`.
+  with real recordings. It only runs when "emulator" is ticked, and refreshes the pictures in `docs/`.
 - `android-models.yml` converts the models, checks them against the originals, and publishes them as
   the [models-v1](../../../releases/tag/models-v1) release, from which the app downloads them.
   Their checksums are built into the APK. When changing a model, raise `MODELS_TAG` in both
