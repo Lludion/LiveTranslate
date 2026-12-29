@@ -49,7 +49,9 @@ python ui_demo.py                      # UI only (needs pywebview)
 ./setup.sh && ./run.sh                 # macOS / Linux full app (downloads ~2 GB of models on first run)
 ```
 Android: `cd android && ./gradlew :core:test` (no Android SDK needed), `:app:assembleRelease` for the APK.
-Push to a branch and GitHub Actions does both.
+**GitHub Actions is only for building the APK, and only when absolutely necessary** (GitHub has warned the owner about usage):
+start it by hand with `gh workflow run android.yml --ref android`, once, after everything that can be tested locally
+passed. No comparisons, model tests or emulator runs there. Nothing may start on push.
 
 Windows: `setup.ps1` once, then double-click `run.cmd`. Useful flags: `--input-device N`
 (`--list-devices`), `--mode auto|hu|fr`, `--mt opus|nllb|ollama`, `--speaker-model campplus|microsoft/wavlm-base-plus-sv`,

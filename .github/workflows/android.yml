@@ -1,14 +1,17 @@
 # Tests the Android app and builds the APK: Actions > Android > latest run > Artifacts.
-# Pushing a tag such as "android-0.1" also publishes the APK as a GitHub release.
+# Run on a tag such as "android-0.1", it also publishes the APK as a GitHub release.
 name: Android
+# Started by hand only (Actions > Android > Run workflow): GitHub objects to heavy use of its machines. Test locally first.
 on:
   workflow_dispatch:
-  push:
-    branches: ["**"]
-    tags: ["android-*"]
-    paths: ["android/**", "!android/models/**", ".github/workflows/android.yml"]
-  pull_request:
-    paths: ["android/**", ".github/workflows/android.yml"]
+    inputs:
+      emulator:
+        description: Also test on an emulated phone (15 more minutes)
+        type: boolean
+        default: false
+concurrency:
+  group: android
+  cancel-in-progress: true
 env:
   MODELS_TAG: models-v1
 jobs:
@@ -56,6 +59,7 @@ jobs:
 
   # Runs the complete pipeline on an emulated phone, with the real models and real recordings.
   emulator:
+    if: inputs.emulator
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -95,9 +99,7 @@ jobs:
         with:
           name: screenshots
           path: ${{ runner.temp }}/screenshots
-      # Put [screenshots] in a commit message to refresh the pictures used in the documentation.
       - name: Update the pictures in docs/
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[screenshots]')
         run: |
           pip install -q pillow
           for f in "$RUNNER_TEMP"/screenshots/*.png; do
@@ -106,4 +108,4 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/android-*.jpg
-          git commit -m "Refresh the app's screenshots" && git push
+          git diff --cached --quiet || { git commit -m "Refresh the app's screenshots"; git push; }

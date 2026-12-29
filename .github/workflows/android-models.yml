@@ -1,12 +1,10 @@
 # Prepares the model files that are not published yet and adds them to the "models-v1" release of this repository,
-# which is where the app downloads them from. Runs when android/models/ changes, or by hand.
+# which is where the app downloads them from. Started by hand only; android/models/build.sh and
+# `gh release upload` do the same from any computer.
 # Changing a model? Raise MODELS_TAG here and in android.yml, so that installed apps keep working.
 name: Android models
 on:
   workflow_dispatch:
-  push:
-    branches: [main, android] # it publishes: not from experiments
-    paths: ["android/models/**", "!android/models/compare.py", "!android/models/speech_test.cpp", "!android/models/fetch_release.py", ".github/workflows/android-models.yml"]
 env:
   MODELS_TAG: models-v1
 jobs:
