@@ -26,11 +26,12 @@ sealed class DownloadException(message: String) : Exception(message) {
 /**
  * The model files on the phone, and their one-time download.
  *
- * This is the only class that uses the network. The list of files and their SHA-256 is part of the
- * APK (assets/models.json), so a tampered or damaged download is never used.
+ * This is the only class that uses the network. The lists of files and their SHA-256 are part of the APK, so a
+ * tampered or damaged download is never used: assets/models.json for those in this project's GitHub release,
+ * assets/direct-models.json for the big models, which come straight from their authors on Hugging Face.
  */
 class ModelStore(context: Context) {
-    private class ModelFile(val path: String, val asset: String, val bytes: Long, val sha256: String) {
+    private class ModelFile(val path: String, val url: String, val bytes: Long, val sha256: String) {
         /** What the file belongs to: its folder, or the file itself. */
         val group get() = path.substringBefore('/')
     }
@@ -41,11 +42,13 @@ class ModelStore(context: Context) {
     val folder = File(context.filesDir, "models")
 
     private val files: List<ModelFile> by lazy {
-        val json = context.assets.open("models.json").use { it.readBytes().decodeToString() }
-        val list = JSONObject(json).getJSONArray("files")
-        List(list.length()) { i ->
-            list.getJSONObject(i).run {
-                ModelFile(getString("path"), getString("asset"), getLong("bytes"), getString("sha256"))
+        listOf("models.json" to BuildConfig.MODELS_URL, "direct-models.json" to HUGGING_FACE).flatMap { (name, site) ->
+            val json = context.assets.open(name).use { it.readBytes().decodeToString() }
+            val list = JSONObject(json).getJSONArray("files")
+            List(list.length()) { i ->
+                list.getJSONObject(i).run {
+                    ModelFile(getString("path"), "$site/" + getString("asset"), getLong("bytes"), getString("sha256"))
+                }
             }
         }
     }
@@ -113,7 +116,7 @@ class ModelStore(context: Context) {
     private suspend fun fetch(f: ModelFile, onProgress: () -> Unit) {
         val part = part(f)
         if (part.length() > f.bytes) part.delete()
-        val connection = URL("${BuildConfig.MODELS_URL}/${f.asset}").openConnection() as HttpURLConnection
+        val connection = URL(f.url).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 15_000
             connection.readTimeout = 30_000
@@ -177,8 +180,10 @@ class ModelStore(context: Context) {
     }
 
     companion object {
-        /** Only used by versions up to 0.1.14. "cohere" fails on the Pixel 6's processor: see docs/ANDROID.md. */
-        private val UNUSED = setOf("language", "whisper", "cohere")
+        private const val HUGGING_FACE = "https://huggingface.co"
+
+        /** Only used by older versions. "cohere" fails on the Pixel 6's processor: see docs/ANDROID.md. */
+        private val UNUSED = setOf("language", "whisper", "cohere", "silero_vad.onnx")
         private const val SPARE_BYTES = 200_000_000L
 
         /**

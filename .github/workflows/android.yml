@@ -42,6 +42,10 @@ jobs:
             gh release upload "$MODELS_TAG" cohere-nano-* --clobber
             gh release upload "$MODELS_TAG" models.json --clobber # last: it says that everything else is there
           fi
+      # Reads a few small files and headers, runs no model.
+      - name: Check the links to the big models
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" android/models/check_direct.py android/app/src/main/assets/direct-models.json
       - name: Test and build
         working-directory: android
         env:

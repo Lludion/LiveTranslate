@@ -16,12 +16,15 @@ val modelsUrl = "https://github.com/" +
 val sherpaVersion = "2.0.4"
 val sherpaSha256 = "0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087"
 val sherpaAar = layout.projectDirectory.file("libs/sherpa-onnx-$sherpaVersion.aar").asFile
+val vadSha256 = "6b99cbfd39246b6706f98ec13c7c50c6b299181f2474fa05cbc8046acc274396"
+val vadModel = layout.projectDirectory.file("src/main/assets/silero_vad_v5.onnx").asFile
 val modelList = layout.projectDirectory.file("src/main/assets/models.json").asFile
 
-/** Downloads the two things that are not in Maven or git: the sherpa-onnx library and the model checksums. */
+/** Downloads what is not in Maven or git: the sherpa-onnx library, the voice detector and the model checksums. */
 val fetchFiles by tasks.registering {
-    outputs.files(sherpaAar, modelList)
-    onlyIf { !sherpaAar.exists() || !modelList.exists() }
+    val all = listOf(sherpaAar, vadModel, modelList)
+    outputs.files(all)
+    onlyIf { all.any { !it.exists() } }
     doLast {
         fun fetch(url: String, target: File) {
             if (target.exists()) return
@@ -33,11 +36,14 @@ val fetchFiles by tasks.registering {
         }
         fetch("https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVersion/" +
             "sherpa-onnx-static-link-onnxruntime-$sherpaVersion.aar", sherpaAar)
-        val sha = MessageDigest.getInstance("SHA-256").digest(sherpaAar.readBytes())
-            .joinToString("") { "%02x".format(it) }
-        if (sha != sherpaSha256) {
-            sherpaAar.delete()
-            error("sherpa-onnx $sherpaVersion has SHA-256 $sha instead of $sherpaSha256")
+        fetch("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad_v5.onnx", vadModel)
+        for ((file, expected) in listOf(sherpaAar to sherpaSha256, vadModel to vadSha256)) {
+            val sha = MessageDigest.getInstance("SHA-256").digest(file.readBytes())
+                .joinToString("") { "%02x".format(it) }
+            if (sha != expected) {
+                file.delete()
+                error("${file.name} has SHA-256 $sha instead of $expected")
+            }
         }
         fetch("$modelsUrl/models.json", modelList)
         // The list is published by another workflow: do not build an app that lacks files it needs.

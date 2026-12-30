@@ -130,6 +130,7 @@ private fun Models(vm: AppViewModel) {
         for (model in SpeechModel.of(language)) {
             val used = model == vm.models.french || model == vm.models.hungarian
             val size = vm.size(listOf(model.folder))
+            if (size == 0L) continue // the build took it off the list: models/check_direct.py
             val present = vm.present(listOf(model.folder))
             val state = when {
                 used -> stringResource(R.string.model_used, formatBytes(context, size))
@@ -148,7 +149,7 @@ private fun Models(vm: AppViewModel) {
         Column(Modifier.padding(vertical = 5.dp)) {
             Text(stringResource(model.job), fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onBackground)
-            Hint(stringResource(model.title) + " · " + formatBytes(context, vm.size(model.files)))
+            Hint(stringResource(model.title) + if (model.files.isEmpty()) "" else " · " + formatBytes(context, vm.size(model.files)))
         }
     }
 }

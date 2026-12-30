@@ -165,7 +165,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             diarizer.restore(it.voices)
         }
         store.deleteUnused()
-        if (store.isInstalled(models.folders)) enterChat()
+        if (store.isInstalled(models.folders)) {
+            enterChat()
+            // The app was closed during a download, or by the system when the network permission changed.
+            SpeechModel.entries.find { it.name == prefs.getString(PREF_WANTED, null) }?.let(::chooseModel)
+        }
     }
 
     // ---------- download and network permission ----------
@@ -190,8 +194,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (choice == models) return
         if (!store.isInstalled(choice.folders)) {
             download = Download(store.downloadedBytes(choice.folders))
-            networkBlocked = ModelStore.isNetworkBlocked()
             screen = Screen.Setup(model)
+            prefs.edit { putString(PREF_WANTED, model.name) } // starts the download, now or once it is allowed
+            refreshNetwork()
             return
         }
         useModels(choice)
@@ -200,7 +205,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun useModels(choice: SpeechModel.Choice) {
         models = choice
-        prefs.edit { putString(PREF_FRENCH, choice.french.name).putString(PREF_HUNGARIAN, choice.hungarian.name) }
+        prefs.edit {
+            putString(PREF_FRENCH, choice.french.name).putString(PREF_HUNGARIAN, choice.hungarian.name).remove(PREF_WANTED)
+        }
     }
 
     /** Frees the space of a model that is not in use. */
@@ -219,16 +226,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.Settings
     }
 
-    /** Called whenever the user comes back to the app, maybe from the system settings. */
+    /**
+     * Called whenever the user comes back to the app, maybe from the system settings. A model the user tapped
+     * starts downloading as soon as the network may be used.
+     */
     fun refreshNetwork() {
         networkBlocked = ModelStore.isNetworkBlocked()
         if (networkBlocked && screen == Screen.LockNetwork) screen = Screen.Chat
+        val extra = (screen as? Screen.Setup)?.extra
+        if (!networkBlocked && extra != null && extra.name == prefs.getString(PREF_WANTED, null)) startDownload()
     }
 
     fun startDownload() {
         if (downloadJob?.isActive == true) return
         val setup = screen as? Screen.Setup ?: return
         val choice = wanted(setup)
+        setup.extra?.let { prefs.edit { putString(PREF_WANTED, it.name) } }
         download = Download(store.downloadedBytes(choice.folders), running = true)
         downloadJob = viewModelScope.launch {
             val error = try {
@@ -254,6 +267,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             networkBlocked = ModelStore.isNetworkBlocked()
             download = Download(store.downloadedBytes(choice.folders), error = error)
+            if (error != null && error.id != R.string.error_network) prefs.edit { remove(PREF_WANTED) }
             if (error == null) {
                 prefs.edit { remove(PREF_NETWORK_KEPT) }
                 useModels(choice)
@@ -265,6 +279,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pauseDownload() {
         downloadJob?.cancel()
+        prefs.edit { remove(PREF_WANTED) }
         (screen as? Screen.Setup)?.let { download = Download(store.downloadedBytes(wanted(it).folders)) }
     }
 
@@ -277,7 +292,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun enterChat() {
         networkBlocked = ModelStore.isNetworkBlocked()
         screen = if (networkBlocked || prefs.getBoolean(PREF_NETWORK_KEPT, false)) Screen.Chat else Screen.LockNetwork
-        loadEngine()
+        if (prefs.getInt(PREF_LOADING, 0) >= 2) {
+            // The system closed the app twice while it was loading these models. A third time would not help.
+            prefs.edit { remove(PREF_LOADING) }
+            engineState = EngineState.Failed(getApplication<Application>().getString(R.string.error_memory))
+            notice = UiText(R.string.error_memory)
+        } else {
+            loadEngine()
+        }
     }
 
     // ---------- engine ----------
@@ -290,10 +312,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val old = loaded
                 val choice = models
                 loaded = null
+                // Written at once: the system does not warn before it closes an app that takes too much memory.
+                prefs.edit(commit = true) { putInt(PREF_LOADING, prefs.getInt(PREF_LOADING, 0) + 1) }
                 engineState = try {
                     loaded = withContext(Dispatchers.IO) {
                         old?.close()
-                        LoadedEngine(store.folder, choice, diarizer, settings, listener)
+                        LoadedEngine(getApplication<Application>().assets, store.folder, choice, diarizer, settings, listener)
                     }
                     // May have changed while loading.
                     loaded?.settings = settings
@@ -303,6 +327,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     Log.e(TAG, "Cannot load the models", e)
                     EngineState.Failed(e.message ?: e.javaClass.simpleName)
                 }
+                prefs.edit { remove(PREF_LOADING) }
             }
         }
     }
@@ -418,6 +443,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val PREF_NETWORK_KEPT = "network_kept"
         const val PREF_FRENCH = "french_model"
         const val PREF_HUNGARIAN = "hungarian_model"
+
+        /** The model the user asked for, until it is downloaded. */
+        const val PREF_WANTED = "wanted_model"
+
+        /** How many times in a row loading the models began without ending. */
+        const val PREF_LOADING = "loading"
 
         /** Sentences whose sound stays in memory: about 25 MB at most. */
         const val KEPT_AUDIO = 30

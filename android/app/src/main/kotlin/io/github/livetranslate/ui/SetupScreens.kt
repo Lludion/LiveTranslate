@@ -110,7 +110,7 @@ fun SetupScreen(vm: AppViewModel, setup: Screen.Setup, openAppSettings: () -> Un
                 TextButton(onClick = { vm.pauseDownload() }) { Text(stringResource(R.string.setup_cancel)) }
             }
             vm.networkBlocked -> {
-                Body(stringResource(R.string.setup_blocked))
+                Body(stringResource(if (extra == null) R.string.setup_blocked else R.string.setup_blocked_extra))
                 Spacer(Modifier.height(16.dp))
                 WideButton(stringResource(R.string.open_settings), openAppSettings)
             }

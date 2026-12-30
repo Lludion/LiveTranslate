@@ -1,5 +1,6 @@
 package io.github.livetranslate
 
+import android.content.res.AssetManager
 import com.k2fsa.sherpa.onnx.OfflineCohereTranscribeModelConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
@@ -20,7 +21,9 @@ import io.github.livetranslate.core.Recognizer
 import io.github.livetranslate.core.SAMPLE_RATE
 import io.github.livetranslate.core.Settings
 import io.github.livetranslate.core.Translator
+import io.github.livetranslate.core.VoiceContext
 import java.io.File
+import kotlin.random.Random
 
 /** All recent phones have four fast cores (or more); the slow ones would only hold them back. */
 private const val THREADS = 4
@@ -61,12 +64,12 @@ private fun parakeet(folder: File) = SherpaModel(OfflineModelConfig(
 
 /** One model per language, or the same one for both. */
 private class ChosenModels(folder: File, choice: SpeechModel.Choice) : Recognizer {
-    private val loaded = choice.folders.associateWith { name ->
+    private val loaded = choice.engines.mapValues { (name, engine) ->
         val files = File(folder, name)
-        when (name) {
-            SpeechModel.COHERE_NANO.folder -> cohere(files)
-            SpeechModel.PARAKEET_FR.folder -> parakeet(files)
-            else -> WhisperCpp(File(files, "model.bin"), THREADS)
+        when (engine) {
+            SpeechEngine.COHERE -> cohere(files)
+            SpeechEngine.PARAKEET -> parakeet(files)
+            SpeechEngine.WHISPER -> WhisperCpp(File(files, "model.bin"), THREADS)
         }
     }
     private val byLanguage = mapOf(
@@ -79,6 +82,16 @@ private class ChosenModels(folder: File, choice: SpeechModel.Choice) : Recognize
             is WhisperCpp -> model.transcribe(audio, language, before, beams)
             else -> (model as SherpaModel).transcribe(audio)
         }
+
+    /**
+     * One second of faint noise for each model. It makes them take the memory they need: a phone that has too
+     * little shows it now, and the first sentence does not have to wait.
+     */
+    fun warmUp() {
+        val random = Random(0)
+        val noise = FloatArray(SAMPLE_RATE) { (random.nextFloat() - 0.5f) * 0.002f }
+        for (language in byLanguage.keys) transcribe(noise, language, "", 1)
+    }
 
     override fun close() = loaded.values.forEach { it.close() }
 }
@@ -96,23 +109,25 @@ private class OpusPair(folder: File) : Translator {
 
 /** An [Engine] together with the native models it needs. Loading takes a few seconds. */
 class LoadedEngine(
-    folder: File, choice: SpeechModel.Choice, diarizer: Diarizer, settings: Settings, listener: EngineListener,
+    assets: AssetManager, folder: File, choice: SpeechModel.Choice, diarizer: Diarizer, settings: Settings, listener: EngineListener,
 ) : AutoCloseable {
     private val vad = Vad(
+        assetManager = assets,
         config = VadModelConfig(
-            sileroVadModelConfig = SileroVadModelConfig(model = "$folder/silero_vad.onnx"),
+            sileroVadModelConfig = SileroVadModelConfig(model = "silero_vad_v5.onnx"),
             sampleRate = SAMPLE_RATE,
         ),
     )
+    private val voice = VoiceContext(vad::compute, vad::reset)
     private val voices = SpeakerEmbeddingExtractor(
         config = SpeakerEmbeddingExtractorConfig(model = "$folder/campplus.onnx", numThreads = 2),
     )
 
     private val engine = Engine(
-        vad = vad::compute,
-        resetVad = vad::reset,
+        vad = voice::compute,
+        resetVad = voice::reset,
         detector = OrtDetector(File(folder, "detector/model.onnx"), THREADS),
-        recognizer = ChosenModels(folder, choice),
+        recognizer = ChosenModels(folder, choice).also { it.warmUp() },
         translator = OpusPair(folder),
         diarizer = diarizer.also { it.embed = ::embed },
         listener = listener,

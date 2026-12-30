@@ -14,6 +14,9 @@ Android 10 or later and about 8 GB of RAM.
    If **Nearby devices** is listed too, turn it off as well. The app does not ask for it: Android 17 gives access to
    the local network to every app that has the internet permission and is not built for Android 17 yet.
 
+**More French models.** The settings offer bigger ones. Tapping one downloads it at once; if the network is off, the app
+says where to allow it and starts by itself when you come back. They stay on the phone until you delete them there.
+
 Standard Android has no such switch. There the app still makes no connection by itself after the
 download, but the system does not enforce it.
 
@@ -64,6 +67,21 @@ noise and echo added; long: 40 FLEURS sentences. All are read aloud, which is ea
 | Whisper turbo as in version 0.1.8, too slow on a Pixel 6 | 2.35 | 5.12 |
 | Whisper turbo, Hungarian fine-tune | 2.78 | 5.96 |
 
+French models offered in the settings, on 28 short sentences read by two synthetic voices, with room echo added (2 threads
+of a PC; the memory is that of the test program). Most "errors" are numbers written differently, or a lone "Oui." or "D'accord.":
+
+| | Words wrong | Time for 110 s of speech | Memory | Text checked on a Pixel-like processor |
+|---|---|---|---|---|
+| **Cohere Transcribe 2 Nano** (default) | 4.0 % | 12.3 s | 0.7 GB | yes |
+| Parakeet Ultra | 5.7 % | 11.7 s | 0.9 GB | yes |
+| Cohere Transcribe, first version | 6.9 % | 28.0 s | 3.4 GB | yes |
+| Parakeet v3 | 8.0 % | 21.7 s | 1.1 GB | yes, in use since 0.1.8 |
+| Cohere Transcribe 2 | not tested | | 2.5 GB according to its author | **no** |
+
+Voice detection, 100 short phrases with loud echo and noise: Silero 4 heard 80, Silero 5 (used since 0.1.17) 98 to 100,
+TEN VAD 2. In a quiet room both versions of Silero hear all.
+
+- sherpa-onnx cannot use the Pixel's graphics processor: everything runs on the CPU.
 - The large Hungarian model is slightly better, but no faster than the version that was too slow on the phone.
   Its q5 file is three times slower still.
 - Whisper listens to 30 s whatever it is given. Cutting that to a fixed 15 s ruins long sentences (29.5 % wrong);
@@ -83,6 +101,7 @@ noise and echo added; long: 40 FLEURS sentences. All are read aloud, which is ea
 ```
 android/
   core/      everything that does not need Android, tested on a normal computer
+    VoiceContext    feeds the voice detector
     Segmenter, Diarizer, TextFix, Engine    ports of desktop/pipeline.py and textfix.py
     SentencePiece, BeamSearch, OrtMarian, OpusTranslator    runs the Opus-MT models
   app/

@@ -33,6 +33,7 @@ android/.kotlin/
 android/local.properties
 android/app/libs/
 android/app/src/main/assets/models.json
+android/app/src/main/assets/*.onnx
 !android/models/
 android/models/out/
 android/result.txt

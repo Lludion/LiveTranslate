@@ -49,6 +49,14 @@
     <string name="model_delete">Delete %1$s from this phone</string>
     <string name="model_cohere_nano">Cohere Transcribe 2 Nano</string>
     <string name="model_cohere_nano_hint">Fast, and only writes French. Recommended.</string>
+    <string name="model_cohere_2">Cohere Transcribe 2</string>
+    <string name="model_cohere_2_hint">The big brother of Nano, and the best of this list on paper. New here, not tried on a phone yet. Takes about 2.5 GB of memory.</string>
+    <string name="model_cohere_1">Cohere Transcribe (first version)</string>
+    <string name="model_cohere_1_hint">Big. About twice as slow as Nano. Takes about 3.4 GB of memory: close other apps.</string>
+    <string name="model_parakeet_ultra">Parakeet Ultra</string>
+    <string name="model_parakeet_ultra_hint">As fast as Nano. Better at French than Parakeet v3, but can still slip into other languages on very short sentences.</string>
+    <string name="model_whisper_turbo">Whisper large v3 turbo</string>
+    <string name="model_whisper_turbo_hint">Good, but by far the slowest: several seconds per sentence.</string>
     <string name="model_parakeet">Parakeet v3</string>
     <string name="model_parakeet_hint">Fast, but can slip into other languages on short sentences.</string>
     <string name="model_whisper_small">Whisper small, Hungarian</string>
@@ -62,7 +70,7 @@
     <string name="job_voices">Who is speaking?</string>
     <string name="model_campplus">CAM++</string>
     <string name="job_speech">Is somebody speaking?</string>
-    <string name="model_silero">Silero VAD</string>
+    <string name="model_silero">Silero VAD 5, part of the app</string>
     <string name="mic_mode">Microphone</string>
     <string name="mic_speech">For speech recognition (recommended)</string>
     <string name="mic_speech_hint">Sound tuned by the phone for speech recognition.</string>
@@ -106,6 +114,7 @@
     <string name="setup_title">Download the models</string>
     <string name="setup_text">DaelluTranslate runs entirely on this phone. It needs %1$s more of speech and translation models, downloaded once. Wi-Fi is recommended.</string>
     <string name="setup_blocked">Network access is off for this app, so it cannot download. Switch it on in the app\'s permissions, then come back. You can switch it off again right afterwards.</string>
+    <string name="setup_blocked_extra">This model has to be downloaded, but network access is off for this app. Open the settings below, tap Permissions, then Network, and allow it. Then come back: the download starts by itself. You can switch the network off again afterwards.</string>
     <string name="setup_start">Download %1$s</string>
     <string name="setup_cancel">Pause</string>
     <string name="setup_back">Back to the settings</string>
@@ -113,6 +122,7 @@
     <string name="setup_checking">Checking files…</string>
     <string name="setup_keep_open">Keep this screen open. If it is interrupted, the download continues where it stopped.</string>
     <string name="error_network">The connection was lost. What is already downloaded is kept.</string>
+    <string name="error_memory">The phone closed the app twice while it was loading the speech models. They probably need too much memory: choose a smaller one in the settings.</string>
     <string name="error_space">Not enough free space: %1$s needed.</string>
     <string name="error_corrupt">A file arrived damaged and was deleted. Please try again.</string>
     <string name="error_server">The server refused the download (error %1$d).</string>
